@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Registro Servizi Guida Turistica</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{--primary:#0284c7;--primary-dark:#0369a1;--bg:#f1f5f9;--card:#fff;--text:#0f172a;--muted:#64748b;--border:#cbd5e1;--accent-bg:#e0f2fe}
 *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
@@ -15,7 +14,7 @@ header{display:flex;justify-content:space-between;align-items:center;flex-wrap:w
 h1{font-size:1.5rem;color:var(--primary-dark)}
 .header-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .backup-status{font-size:.78rem;color:var(--muted);background:#e2e8f0;padding:6px 10px;border-radius:8px;font-weight:600}
-.sync-status{font-size:.78rem;padding:6px 10px;border-radius:8px;font-weight:600;background:#fef3c7;color:#92400e}
+.sync-status{font-size:.78rem;padding:6px 10px;border-radius:8px;font-weight:600;background:#fef3c7;color:#92400e;cursor:pointer}
 .sync-status.ok{background:#dcfce7;color:#166534}
 .sync-status.err{background:#fee2e2;color:#991b1b}
 .summary-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px}
@@ -72,7 +71,7 @@ tr.row-editing{outline:2px solid #f59e0b;background:#fef3c7!important}
 <header>
 <h1>Registro Servizi Guida</h1>
 <div class="header-actions">
-<span class="sync-status" id="syncStatusText">Cloud: in attesa...</span>
+<span class="sync-status" id="syncStatusText" onclick="loadFromCloud()" title="Clicca per forzare sincronizzazione">Cloud: connessione...</span>
 <span class="backup-status" id="backupStatusText">Backup auto: attivo (10 gg)</span>
 <button class="btn-pdf" onclick="generatePDF()">Scarica PDF (<span id="btnPdfCount">0</span>)</button>
 <button class="btn-export" onclick="exportCSV()">Esporta CSV</button>
@@ -140,11 +139,6 @@ tr.row-editing{outline:2px solid #f59e0b;background:#fef3c7!important}
 const SUPABASE_URL = 'https://ctoowiqmletmoklnquuu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_9jWz7mYDhIJt-C5W4oBn5Q_fbqZC2K_';
 
-let db = null;
-if (SUPABASE_URL.startsWith('http') && window.supabase) {
-  db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-}
-
 function setSyncStatus(text, type) {
   const el = document.getElementById('syncStatusText');
   if (!el) return;
@@ -181,21 +175,25 @@ let selectedIds = new Set();
 let editingId = null;
 
 async function loadFromCloud() {
-  if (!db) {
-    setSyncStatus('Cloud: non configurato', 'err');
-    return;
-  }
   setSyncStatus('Cloud: caricamento...', '');
   try {
-    const { data, error } = await db
-      .from('app_data')
-      .select('services, options')
-      .eq('id', 'principale')
-      .single();
+    const res = await fetch(SUPABASE_URL + '/rest/v1/app_data?id=eq.principale&select=services,options', {
+      method: 'GET',
+      headers: {
+        'apikey': SUPABASE_KEY,
+        'Authorization': 'Bearer ' + SUPABASE_KEY,
+        'Content-Type': 'application/json'
+      }
+    });
 
-    if (error) throw error;
+    if (!res.ok) {
+      const errTxt = await res.text();
+      throw new Error('HTTP ' + res.status + ': ' + errTxt);
+    }
 
-    if (data) {
+    const rows = await res.json();
+    if (Array.isArray(rows) && rows.length > 0) {
+      const data = rows[0];
       if (Array.isArray(data.services) && data.services.length > 0) {
         services = data.services;
         localStorage.setItem('guidaServices', JSON.stringify(services));
@@ -211,32 +209,44 @@ async function loadFromCloud() {
       renderDropdowns();
       renderServices();
       setSyncStatus('Cloud: sincronizzato', 'ok');
+    } else {
+      await saveToCloud();
     }
   } catch (err) {
-    console.error(err);
-    setSyncStatus('Cloud: errore rete (uso locale)', 'err');
+    console.error('Errore loadFromCloud:', err);
+    setSyncStatus('Cloud: errore (' + err.message.slice(0, 35) + ')', 'err');
   }
 }
 
 async function saveToCloud() {
   localStorage.setItem('guidaServices', JSON.stringify(services));
   localStorage.setItem('guidaOptions', JSON.stringify(customOptions));
-  if (!db) return;
   setSyncStatus('Cloud: salvataggio...', '');
   try {
-    const { error } = await db
-      .from('app_data')
-      .update({
+    const res = await fetch(SUPABASE_URL + '/rest/v1/app_data', {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_KEY,
+        'Authorization': 'Bearer ' + SUPABASE_KEY,
+        'Content-Type': 'application/json',
+        'Prefer': 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify({
+        id: 'principale',
         services: services,
         options: customOptions,
         updated_at: new Date().toISOString()
       })
-      .eq('id', 'principale');
-    if (error) throw error;
+    });
+
+    if (!res.ok) {
+      const errTxt = await res.text();
+      throw new Error('HTTP ' + res.status + ': ' + errTxt);
+    }
     setSyncStatus('Cloud: sincronizzato', 'ok');
   } catch (err) {
-    console.error(err);
-    setSyncStatus('Cloud: salvato solo in locale', 'err');
+    console.error('Errore saveToCloud:', err);
+    setSyncStatus('Cloud: errore salvataggio', 'err');
   }
 }
 
