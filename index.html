@@ -341,7 +341,7 @@ async function loadFromCloud(silent) {
   if (!silent) setSyncStatus('Cloud: aggiornamento...', '');
   const reqStartedAt = Date.now();
   try {
-    const res = await fetch(SUPABASE_URL + '/rest/v1/app_data?id=eq.principale&select=services,options&_t=' + reqStartedAt, {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/app_data?id=eq.principale&select=services,options', {
       method: 'GET',
       headers: headers,
       cache: 'no-store'
