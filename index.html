@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Registro Servizi Guida Turistica</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/https://cloudflare.com"></script>
 <style>
 :root{--primary:#0284c7;--primary-dark:#0369a1;--bg:#f1f5f9;--card:#fff;--text:#0f172a;--muted:#64748b;--border:#cbd5e1;--accent-bg:#e0f2fe}
 *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
@@ -778,56 +778,47 @@ function confirmGeneratePDF() {
 
   closePdfModal();
 
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+  const fatturaSubtitle = (markFatturato && numFattura) ? ' - Fattura n. ' + numFattura : '';
+  doc.setFontSize(15);
+  doc.setTextColor(3, 105, 161);
+  doc.text('Riepilogo Servizi Guida Turistica' + fatturaSubtitle, 14, 18);
+
+  doc.setFontSize(9.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text('Generato il ' + new Date().toLocaleDateString('it-IT'), 14, 24);
+
   const tot = selList.reduce((acc, s) => acc + (parseFloat(s.compenso) || 0), 0);
-  const container = document.getElementById('pdfTemplateContainer');
-  let rowsHtml = '';
-  selList.forEach(s => {
-    const statoFatt = s.fatturato ? (s.numFattura ? 'Fatt. ' + s.numFattura : 'Fatturato') : 'Da fatturare';
-    rowsHtml += '<tr>' +
-      '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + new Date(s.data).toLocaleDateString('it-IT') + '</td>' +
-      '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + s.servizio + '</td>' +
-      '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + s.ore + '</td>' +
-      '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + s.motonave + '</td>' +
-      '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + s.cliente + '</td>' +
-      '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + s.lingua + '</td>' +
-      '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + statoFatt + '</td>' +
-      '<td style="padding:6px 8px;border:1px solid #cbd5e1;text-align:right;">€ ' + (parseFloat(s.compenso)||0).toFixed(2) + '</td>' +
-    '</tr>';
+
+  const tableRows = selList.map(s => [
+    new Date(s.data).toLocaleDateString('it-IT'),
+    s.servizio,
+    String(s.ore),
+    s.motonave,
+    s.cliente,
+    s.lingua,
+    s.fatturato ? (s.numFattura ? 'Fatt. ' + s.numFattura : 'Fatturato') : 'Da fatturare',
+    '€ ' + (parseFloat(s.compenso) || 0).toFixed(2)
+  ]);
+
+  doc.autoTable({
+    startY: 29,
+    head: [['Data', 'Servizio', 'Ore', 'Motonave', 'Cliente', 'Lingua', 'Stato', 'Compenso']],
+    body: tableRows,
+    foot: [['', '', '', '', '', '', 'TOTALE', '€ ' + tot.toFixed(2)]],
+    theme: 'grid',
+    styles: { fontSize: 8.5, cellPadding: 2.5, textColor: [15, 23, 42] },
+    headStyles: { fillColor:, textColor:, fontStyle: 'bold' },
+    footStyles: { fillColor:, textColor:, fontStyle: 'bold' },
+    columnStyles: {
+      7: { halign: 'right', fontStyle: 'bold' }
+    }
   });
-  const fatturaSubtitle = (markFatturato && numFattura) ? ' — Fattura n. ' + numFattura : '';
-  container.innerHTML =
-    '<div style="padding:20px;font-family:sans-serif;color:#0f172a;">' +
-      '<h2 style="color:#0369a1;margin-bottom:6px;">Riepilogo Servizi Guida Turistica' + fatturaSubtitle + '</h2>' +
-      '<p style="font-size:12px;color:#64748b;margin-bottom:16px;">Generato il ' + new Date().toLocaleDateString('it-IT') + '</p>' +
-      '<table style="width:100%;border-collapse:collapse;font-size:10.5px;">' +
-        '<thead>' +
-          '<tr style="background:#e0f2fe;color:#0369a1;">' +
-            '<th style="padding:7px;border:1px solid #cbd5e1;text-align:left;">Data</th>' +
-            '<th style="padding:7px;border:1px solid #cbd5e1;text-align:left;">Servizio</th>' +
-            '<th style="padding:7px;border:1px solid #cbd5e1;text-align:left;">Ore</th>' +
-            '<th style="padding:7px;border:1px solid #cbd5e1;text-align:left;">Motonave</th>' +
-            '<th style="padding:7px;border:1px solid #cbd5e1;text-align:left;">Cliente</th>' +
-            '<th style="padding:7px;border:1px solid #cbd5e1;text-align:left;">Lingua</th>' +
-            '<th style="padding:7px;border:1px solid #cbd5e1;text-align:left;">Stato</th>' +
-            '<th style="padding:7px;border:1px solid #cbd5e1;text-align:right;">Compenso</th>' +
-          '</tr>' +
-        '</thead>' +
-        '<tbody>' + rowsHtml + '</tbody>' +
-        '<tfoot>' +
-          '<tr style="background:#f1f5f9;font-weight:bold;">' +
-            '<td colspan="7" style="padding:8px;border:1px solid #cbd5e1;text-align:right;">TOTALE</td>' +
-            '<td style="padding:8px;border:1px solid #cbd5e1;text-align:right;">€ ' + tot.toFixed(2) + '</td>' +
-          '</tr>' +
-        '</tfoot>' +
-      '</table>' +
-    '</div>';
+
   const safeNum = (markFatturato && numFattura) ? '_Fatt_' + numFattura.replace(/[^a-zA-Z0-9_-]/g, '-') : '';
-  html2pdf().from(container).set({
-    margin: 10,
-    filename: 'Riepilogo_Servizi' + safeNum + '_' + new Date().toISOString().slice(0, 10) + '.pdf',
-    html2canvas: { scale: 2 },
-    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-  }).save();
+  doc.save('Riepilogo_Servizi' + safeNum + '_' + new Date().toISOString().slice(0, 10) + '.pdf');
 }
 
 document.addEventListener('visibilitychange', function() {
