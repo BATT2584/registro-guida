@@ -872,7 +872,6 @@ function confirmGeneratePDF() {
   doc.body.appendChild(table);
   setTimeout(function() { w.focus(); w.print(); }, 250);
 }
-
   if (document.visibilityState === 'visible' && authSession && authSession.access_token) {
     loadFromCloud(true);
   }
