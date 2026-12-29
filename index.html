@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Registro Servizi Guida Turistica</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--primary:#0284c7;--primary-dark:#0369a1;--bg:#f1f5f9;--card:#fff;--text:#0f172a;--muted:#64748b;--border:#cbd5e1;--accent-bg:#e0f2fe}
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{background:var(--bg);color:var(--text);padding:16px}
+.container{max-width:1200px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+h1{font-size:1.5rem;color:var(--primary-dark)}
+.header-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.backup-status{font-size:.78rem;color:var(--muted);background:#e2e8f0;padding:6px 10px;border-radius:8px;font-weight:600}
+.sync-status{font-size:.78rem;padding:6px 10px;border-radius:8px;font-weight:600;background:#fef3c7;color:#92400e}
+.sync-status.ok{background:#dcfce7;color:#166534}
+.sync-status.err{background:#fee2e2;color:#991b1b}
+.summary-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px}
+.summary-card{background:var(--card);padding:16px;border-radius:12px;box-shadow:0 2px 6px rgba(0,0,0,.05);border-left:4px solid var(--primary)}
+.summary-card.selected-card{border-left-color:#8b5cf6}
+.summary-card.unbilled-card{border-left-color:#f59e0b}
+.summary-card span{font-size:.85rem;color:var(--muted);display:block}
+.summary-card strong{font-size:1.2rem;color:var(--text)}
+.card-box{background:var(--card);padding:20px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);margin-bottom:20px}
+.card-box.editing-mode{border:2px solid #f59e0b;background:#fffbeb}
+.section-title{font-size:.95rem;font-weight:700;color:var(--primary-dark);margin-bottom:14px;text-transform:uppercase}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end}
+.form-group{display:flex;flex-direction:column}
+.form-group.full-width{grid-column:1/-1}
+label{font-size:.8rem;font-weight:600;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+input[type="text"],input[type="number"],input[type="date"],input[type="month"],select{padding:10px;border:1px solid var(--border);border-radius:8px;font-size:.95rem;background:#fff;width:100%}
+input[type="checkbox"]{width:20px;height:20px;cursor:pointer}
+.chk-pdf{accent-color:#8b5cf6}
+.chk-fatturato{accent-color:#10b981}
+.select-with-actions{display:flex;gap:6px;align-items:center}
+.select-with-actions select{flex:1;min-width:0}
+.btn-mini{width:38px;height:40px;padding:0;display:flex;align-items:center;justify-content:center;font-size:1.2rem;font-weight:bold;border-radius:8px;flex-shrink:0}
+.btn-add-opt{background:#10b981}
+.btn-del-opt{background:#ef4444}
+.btn-group{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+button{background:var(--primary);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-size:.9rem;font-weight:600;cursor:pointer}
+.btn-pdf{background:#8b5cf6}
+.btn-export{background:#10b981}
+.btn-backup{background:#0f172a}
+.btn-restore{background:#475569}
+.btn-reset{background:#64748b}
+.btn-save-edit{background:#d97706}
+.action-btns{display:flex;gap:6px;justify-content:flex-end}
+.btn-edit{background:#f59e0b;padding:6px 10px;font-size:.8rem}
+.btn-delete{background:#ef4444;padding:6px 10px;font-size:.8rem}
+.selection-toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;padding:12px 16px;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:10px}
+.selection-toolbar label{display:flex;align-items:center;gap:8px;margin:0;color:#5b21b6;cursor:pointer;font-size:.85rem}
+.fatturato-cell{display:flex;align-items:center;gap:6px}
+.badge-fatt{font-size:.75rem;font-weight:700;padding:2px 6px;border-radius:6px;background:#dcfce7;color:#166534;white-space:nowrap}
+.badge-unbilled{font-size:.75rem;font-weight:600;padding:2px 6px;border-radius:6px;background:#fef3c7;color:#92400e;white-space:nowrap}
+.table-wrapper{background:var(--card);border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{background:var(--accent-bg);color:var(--primary-dark);text-align:left;padding:12px 10px;font-size:.8rem;text-transform:uppercase;white-space:nowrap}
+td{padding:11px 10px;border-bottom:1px solid #e2e8f0;font-size:.9rem}
+tr.row-billed{background:#f0fdf4}
+tr.row-selected{background:#f5f3ff!important}
+tr.row-editing{outline:2px solid #f59e0b;background:#fef3c7!important}
+.empty-msg{text-align:center;padding:24px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<h1>Registro Servizi Guida</h1>
+<div class="header-actions">
+<span class="sync-status" id="syncStatusText">Cloud: in attesa...</span>
+<span class="backup-status" id="backupStatusText">Backup auto: attivo (10 gg)</span>
+<button class="btn-pdf" onclick="generatePDF()">Scarica PDF (<span id="btnPdfCount">0</span>)</button>
+<button class="btn-export" onclick="exportCSV()">Esporta CSV</button>
+<button class="btn-backup" onclick="downloadBackup(false)">Scarica Backup</button>
+<button class="btn-restore" onclick="document.getElementById('backupFileInput').click()">Ripristina Backup</button>
+<input type="file" id="backupFileInput" accept=".json" style="display:none" onchange="restoreBackup(event)">
+</div>
+</header>
+
+<div class="summary-bar">
+<div class="summary-card"><span>Servizi Filtrati</span><strong id="totServizi">0</strong></div>
+<div class="summary-card"><span>Ore / Turni</span><strong id="totOre">0 h</strong></div>
+<div class="summary-card"><span>Compensi Filtrati</span><strong id="totCompenso">€ 0,00</strong></div>
+<div class="summary-card unbilled-card"><span>Da Fatturare</span><strong id="totDaFatturare">€ 0,00</strong></div>
+<div class="summary-card selected-card"><span>Selezionati PDF</span><strong id="totSelezionati">€ 0,00</strong></div>
+</div>
+
+<div class="card-box" id="formCardBox">
+<div class="section-title" id="formTitle">Nuovo Servizio</div>
+<form id="serviceForm" onsubmit="saveServiceForm(event)">
+<div class="form-grid">
+<div class="form-group"><label for="data">Data</label><input type="date" id="data" required></div>
+<div class="form-group"><label for="servizio">Servizio</label><div class="select-with-actions"><select id="servizio" required></select><button type="button" class="btn-mini btn-add-opt" onclick="addOption('servizio','Nuovo servizio:')">+</button><button type="button" class="btn-mini btn-del-opt" onclick="removeOption('servizio')">-</button></div></div>
+<div class="form-group"><label for="oreTipo">Ore</label><div class="select-with-actions"><select id="oreTipo" required onchange="handleOreTipoChange()"><option value="">-- Seleziona --</option><option value="HD">HD</option><option value="FD">FD</option><option value="LIBERO">LIBERO</option></select><input type="number" id="oreLibero" step="0.5" min="0" placeholder="Ore" style="display:none;width:95px"></div></div>
+<div class="form-group"><label for="motonave">Motonave</label><div class="select-with-actions"><select id="motonave" required></select><button type="button" class="btn-mini btn-add-opt" onclick="addOption('motonave','Nuova motonave:')">+</button><button type="button" class="btn-mini btn-del-opt" onclick="removeOption('motonave')">-</button></div></div>
+<div class="form-group"><label for="cliente">Cliente / Agenzia</label><div class="select-with-actions"><select id="cliente" required></select><button type="button" class="btn-mini btn-add-opt" onclick="addOption('cliente','Nuovo cliente:')">+</button><button type="button" class="btn-mini btn-del-opt" onclick="removeOption('cliente')">-</button></div></div>
+<div class="form-group"><label for="lingua">Lingua</label><div class="select-with-actions"><select id="lingua" required></select><button type="button" class="btn-mini btn-add-opt" onclick="addOption('lingua','Nuova lingua:')">+</button><button type="button" class="btn-mini btn-del-opt" onclick="removeOption('lingua')">-</button></div></div>
+<div class="form-group"><label for="compenso">Compenso (€)</label><div class="select-with-actions"><select id="compenso" required></select><button type="button" class="btn-mini btn-add-opt" onclick="addOption('compenso','Nuovo importo in € (es. 160):')">+</button><button type="button" class="btn-mini btn-del-opt" onclick="removeOption('compenso')">-</button></div></div>
+<div class="form-group full-width"><label for="note">Note</label><input type="text" id="note" placeholder="Dettagli aggiuntivi..."></div>
+</div>
+<div class="btn-group">
+<button type="submit" id="submitBtn">+ Registra Servizio</button>
+<button type="button" id="cancelEditBtn" class="btn-reset" style="display:none" onclick="cancelEdit()">Annulla Modifica</button>
+</div>
+</form>
+</div>
+
+<div class="card-box">
+<div class="section-title">Filtra Servizi</div>
+<div class="filter-grid">
+<div class="form-group"><label for="filterMese">Mese</label><input type="month" id="filterMese" onchange="renderServices()"></div>
+<div class="form-group"><label for="filterCliente">Cliente</label><select id="filterCliente" onchange="renderServices()"><option value="">Tutti i clienti</option></select></div>
+<div class="form-group"><label for="filterMotonave">Motonave</label><select id="filterMotonave" onchange="renderServices()"><option value="">Tutte le motonavi</option></select></div>
+<div class="form-group"><label for="filterFatturato">Stato Fattura</label><select id="filterFatturato" onchange="renderServices()"><option value="">Tutti</option><option value="no">Da fatturare</option><option value="si">Fatturati</option></select></div>
+<div class="form-group"><label for="filterNumFattura">Fattura Emessa</label><select id="filterNumFattura" onchange="renderServices()"><option value="">Tutte le fatture</option></select></div>
+<div class="form-group"><button type="button" class="btn-reset" onclick="resetFilters()">Azzera Filtri</button></div>
+</div>
+</div>
+
+<div class="selection-toolbar">
+<label><input type="checkbox" class="chk-pdf" id="selectAllCheckbox" onchange="toggleSelectAll(this.checked)"> Seleziona / Deseleziona tutti per PDF</label>
+<button type="button" class="btn-pdf" onclick="generatePDF()">Scarica PDF da Selezionati</button>
+</div>
+
+<div class="table-wrapper">
+<table>
+<thead><tr><th>PDF</th><th>Data</th><th>Servizio</th><th>Ore</th><th>Motonave</th><th>Cliente</th><th>Lingua</th><th>Compenso</th><th>Fatturato</th><th>Note</th><th>Azioni</th></tr></thead>
+<tbody id="servicesList"></tbody>
+</table>
+</div>
+</div>
+<div style="display:none"><div id="pdfTemplateContainer"></div></div>
+
+<script>
+const SUPABASE_URL = 'https://ctoowiqmletmoklnquuu.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_9jWz7mYDhIJt-C5W4oBn5Q_fbqZC2K_';
+
+let db = null;
+if (SUPABASE_URL.startsWith('http') && window.supabase) {
+  db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+}
+
+function setSyncStatus(text, type) {
+  const el = document.getElementById('syncStatusText');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'sync-status' + (type ? ' ' + type : '');
+}
+
+document.getElementById('data').valueAsDate = new Date();
+
+const defaultOptions = {
+  servizio: ["A Cooking Class at Villa Trinità","Ancient Ortigia by foot","Beautiful Taormina & Mt Etna","Best of Mt Etna & Taormina","Best of Sicily","Castelmola e Taormina","Castelmola, W.T. & Cannoli","Catania e Taormina","Catania on your own","Colata del '92 & Gival","Cooking Class","Delightful Taormina & Mt Etna","Etna","Etna - privati","Etna & Taormina","Etna Adventure by Super Truck","Etna am","Etna con risalita","Etna e Taormina (privati-canadesi)","Etna lava & wine","Exclusive MT Etna & Taormina","Exclusive Taormina & Messina","Ganzirri lake + pranzo","Giro Lipari","Giro Lipari + Pizza","Giro Lipari + Museo","Grand Tour of Sicily (Fendt Party)","Grand Tour of Sicily (Killian Party)","Grand Tour of Sicily: Mt Etna & Taormina","Lipari Vulcano","Lovely Taormina","Messina & Taormina","Messina City Tour","Milazzo","Milazzo con privati","MT Etna & Alcantara G.","MT Etna & Gival","MT Etna & Murgo","Mt Etna & Taormina","Mt Etna 3000 m","MT Etna 4x4 Adventure","MT Etna 4x4 Expedition","Murgo Winery & Sicilian C.","Murphy Party","of MT Etna","Panoramic Slopes of MT Etna","Panoramico Messina","Private Tour (Schreiber)","Privati","Privati - Milazzo & Taormina","Privati - Squarzini Party","Privati (Cuming Brooke)","Privati (Lagomasino)","Privati (Sullivan party)","Privati (Waver Party)","Privati Begay/Davidson","Reggio & Scilla","Reggio & Scilla (Privati)","San Michele Wine Tasting","Savoca & Cast. Schiavi","Savoca & Forza D'Agrò","Sicilian panorama","Sicilian Wine","Taormina","Taormina & Castelmola","Taormina & Gambino","Taormina & MT Etna","Taormina & Murgo","Taormina (5H)","Taormina am","Taormina By Land & Sea","Taormina e Castello degli Schiavi","Taormina e Castelmola (privati-Siman)","Taormina Late Riser","Taormina pm","Taormina, Lava River & Wine Tasting","Taormina, Lava River, Wine & Jewels","Tindari","Tindari e Milazzo","Ultimate Taormina","Vulcano Boat Tour","W. T. at Tenuta Castellaro","Walking Tour Lipari","Walking tour Lipari (Russo family)","Walking tour Lipari + Museo","Walking tour Messina"],
+  motonave: ["Nessuna","Allura","Ambiance","Arcadia","Armonia","Aurora","Azura","Brilliance OTS","C. Ascent","C. Constellation","Caribbean Princess","Carnival Legend","Carnival Miracle","Celebrity Ascent","Celebrity Beyond","Celebrity Constellation","Celebrity Edge","Celebrity Reflection","Celebrity Silhouette","Celebrity Xcel","Celestyal Discovery","Club Med 2","Costa Fortuna","Costa Smeralda","Crystal Serenity","Crystal Symphony","Disney Dream","Disney Fantasy","Disney Magic","Enchanted Princess","Enchantment OTS","Evrima","Explora I","Explora II","Explorer of the Seas","Fantasia","Four Seasons 1","Grp Crédit Agricole","Grp far Tour","Hamburg","La Belle de l'Adriatique","L'Austral","Le Boreal","Le Bougainville","Le Champlain","Le Dumont d'Urville","Le Lyrial","Lirica","Magnifica","Majestic Princess","Marella Explorer","Marella Explorer 2","Marella Voyager","Marina","N. Breakaway","Nautica","Nieuw Statendam","Norwegian Dawn","Norwegian Epic","Norwegian Escape","Norwegian Gem","Norwegian Getaway","Norwegian Sky","Norwegian Viva","Odyssey Of The Seas","Oosterdam","Plein Cap","Queen Anne","Queen Victoria","Regatta","Renaissance","Riviera","Sea Cloud II","Sea Dream","Sea Dream II","Seabourn Encore","Seabourn Ovation","Seabourn Sojourn","Seashore","Seven Seas Grandeur","Seven Seas Mariner","Seven Seas Navigator","Seven Seas Splendor","Seven Seas Voyager","Silver Dawn","Silver Moon","Silver Muse","Silver Ray","Silver Shadow","Silver Spirit","Silver Whisper","Sinfonia","Sirena","Star Legend","Star Pride","Sun Princess","The World","Variety Voyager","Viking Jupiter","Viking Mars","Viking Mira","Viking Neptune","Viking Saturn","Viking Sea","Viking Sky","Viking Star","Viking Vela","Viking Venus","Viking Vesta","Vista","Volendam","Voyager of the Seas","Wind Star","Wind Surf","World Asia","World Europa","World Navigator","World Traveller"],
+  cliente: ["Agemars Srl","Cassata Travel Srl","De Stefano Speciale & C Srl","Dimensione Sicilia","GADIS Tourist Service","Lisciotto Turismo Srl","Merity Incoming","Missing Italia Srl","MSC Sicilia Srl","Naxos Travel Service","Santi Lisciotto Srl","Sicilissimo Incoming Srl","Sicily Events Srl","Spotlight on Sicily Srl","Trumpy Tours Srl","TUI Italia Srl"],
+  lingua: ["IT","EN","FR","ES","DE"],
+  compenso: []
+};
+
+let customOptions = JSON.parse(localStorage.getItem('guidaOptions') || '{}');
+if (!localStorage.getItem('guidaListsV25')) {
+  customOptions = {
+    servizio: [...defaultOptions.servizio].sort((a,b)=>a.localeCompare(b,'it')),
+    cliente: [...defaultOptions.cliente].sort((a,b)=>a.localeCompare(b,'it')),
+    motonave: ['Nessuna', ...defaultOptions.motonave.filter(m=>m!=='Nessuna').sort((a,b)=>a.localeCompare(b,'it'))],
+    lingua: [...defaultOptions.lingua],
+    compenso: []
+  };
+  localStorage.setItem('guidaOptions', JSON.stringify(customOptions));
+  localStorage.setItem('guidaListsV25', 'true');
+}
+if (!Array.isArray(customOptions.compenso)) customOptions.compenso = [];
+
+let services = JSON.parse(localStorage.getItem('guidaServices') || '[]');
+let selectedIds = new Set();
+let editingId = null;
+
+async function loadFromCloud() {
+  if (!db) {
+    setSyncStatus('Cloud: non configurato', 'err');
+    return;
+  }
+  setSyncStatus('Cloud: caricamento...', '');
+  try {
+    const { data, error } = await db
+      .from('app_data')
+      .select('services, options')
+      .eq('id', 'principale')
+      .single();
+
+    if (error) throw error;
+
+    if (data) {
+      if (Array.isArray(data.services) && data.services.length > 0) {
+        services = data.services;
+        localStorage.setItem('guidaServices', JSON.stringify(services));
+      } else if (services.length > 0) {
+        await saveToCloud();
+        return;
+      }
+
+      if (data.options && Object.keys(data.options).length > 0) {
+        customOptions = data.options;
+        localStorage.setItem('guidaOptions', JSON.stringify(customOptions));
+      }
+      renderDropdowns();
+      renderServices();
+      setSyncStatus('Cloud: sincronizzato', 'ok');
+    }
+  } catch (err) {
+    console.error(err);
+    setSyncStatus('Cloud: errore rete (uso locale)', 'err');
+  }
+}
+
+async function saveToCloud() {
+  localStorage.setItem('guidaServices', JSON.stringify(services));
+  localStorage.setItem('guidaOptions', JSON.stringify(customOptions));
+  if (!db) return;
+  setSyncStatus('Cloud: salvataggio...', '');
+  try {
+    const { error } = await db
+      .from('app_data')
+      .update({
+        services: services,
+        options: customOptions,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', 'principale');
+    if (error) throw error;
+    setSyncStatus('Cloud: sincronizzato', 'ok');
+  } catch (err) {
+    console.error(err);
+    setSyncStatus('Cloud: salvato solo in locale', 'err');
+  }
+}
+
+function renderDropdowns() {
+  ['servizio','motonave','cliente','lingua','compenso'].forEach(key => {
+    const sel = document.getElementById(key);
+    const list = customOptions[key] || defaultOptions[key];
+    const cur = sel.value;
+    sel.innerHTML = '';
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.textContent = (key === 'compenso' && list.length === 0) ? '-- Premi + per aggiungere --' : '-- Seleziona --';
+    sel.appendChild(emptyOpt);
+    list.forEach(opt => {
+      const o = document.createElement('option');
+      o.value = opt;
+      o.textContent = key === 'compenso' ? '€ ' + opt : opt;
+      sel.appendChild(o);
+    });
+    if (list.includes(cur)) sel.value = cur;
+    else sel.value = '';
+  });
+  updateFilterDropdowns();
+}
+
+function updateFilterDropdowns() {
+  const fc = document.getElementById('filterCliente');
+  const fm = document.getElementById('filterMotonave');
+  const fn = document.getElementById('filterNumFattura');
+  const sc = fc.value, sm = fm.value, sn = fn.value;
+
+  fc.innerHTML = '<option value="">Tutti i clienti</option>';
+  (customOptions.cliente || []).forEach(c => { fc.innerHTML += '<option value="'+c+'">'+c+'</option>'; });
+
+  fm.innerHTML = '<option value="">Tutte le motonavi</option>';
+  (customOptions.motonave || []).forEach(m => { fm.innerHTML += '<option value="'+m+'">'+m+'</option>'; });
+
+  const fattureSet = new Set();
+  services.forEach(s => { if (s.fatturato && s.numFattura && String(s.numFattura).trim() !== '') fattureSet.add(String(s.numFattura).trim()); });
+  const fattureList = Array.from(fattureSet).sort((a,b) => a.localeCompare(b, 'it', {numeric: true}));
+
+  fn.innerHTML = '<option value="">Tutte le fatture</option>';
+  fattureList.forEach(num => { fn.innerHTML += '<option value="'+num+'">Fattura n. '+num+'</option>'; });
+
+  fc.value = sc;
+  fm.value = sm;
+  fn.value = fattureList.includes(sn) ? sn : '';
+}
+
+renderDropdowns();
+
+function addOption(key, msg) {
+  const val = prompt(msg);
+  if (!val || !val.trim()) return;
+  let fmt = key === 'lingua' ? val.trim().toUpperCase() : val.trim();
+  if (key === 'compenso') {
+    const num = parseFloat(fmt.replace(',', '.'));
+    if (isNaN(num) || num <= 0) { alert('Importo non valido'); return; }
+    fmt = String(num);
+  }
+  if (!customOptions[key].includes(fmt)) {
+    customOptions[key].push(fmt);
+    if (key === 'compenso') customOptions[key].sort((a,b)=>parseFloat(a)-parseFloat(b));
+    else if (key !== 'lingua') customOptions[key].sort((a,b)=>a.localeCompare(b,'it'));
+    saveToCloud();
+    renderDropdowns();
+    document.getElementById(key).value = fmt;
+  }
+}
+
+function removeOption(key) {
+  const val = document.getElementById(key).value;
+  if (!val) { alert('Seleziona prima la voce da eliminare.'); return; }
+  if (key !== 'compenso' && customOptions[key].length <= 1) return;
+  if (confirm('Rimuovere "' + val + '"?')) {
+    customOptions[key] = customOptions[key].filter(x => x !== val);
+    saveToCloud();
+    renderDropdowns();
+  }
+}
+
+function handleOreTipoChange() {
+  const t = document.getElementById('oreTipo').value;
+  const inp = document.getElementById('oreLibero');
+  inp.style.display = t === 'LIBERO' ? 'block' : 'none';
+  inp.required = t === 'LIBERO';
+  if (t !== 'LIBERO') inp.value = '';
+}
+
+function resetFormFields() {
+  document.getElementById('serviceForm').reset();
+  document.getElementById('data').valueAsDate = new Date();
+  ['servizio','oreTipo','motonave','cliente','lingua','compenso'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  handleOreTipoChange();
+}
+
+function getFilteredServices() {
+  const m = document.getElementById('filterMese').value;
+  const c = document.getElementById('filterCliente').value;
+  const n = document.getElementById('filterMotonave').value;
+  const f = document.getElementById('filterFatturato').value;
+  const nf = document.getElementById('filterNumFattura').value;
+  return services.filter(s => (!m || s.data.startsWith(m)) && (!c || s.cliente === c) && (!n || s.motonave === n) && (!f || (f==='si'?s.fatturato:!s.fatturato)) && (!nf || (s.fatturato && String(s.numFattura).trim() === nf))).sort((a,b)=>new Date(b.data)-new Date(a.data));
+}
+
+function toggleSelection(id, chk) { chk ? selectedIds.add(id) : selectedIds.delete(id); renderServices(); }
+function toggleSelectAll(chk) { getFilteredServices().forEach(s => chk ? selectedIds.add(s.id) : selectedIds.delete(s.id)); renderServices(); }
+function toggleFatturato(id, chk) {
+  const s = services.find(x=>x.id===id);
+  if(s){
+    s.fatturato = chk;
+    if(chk) {
+      const n = prompt('Inserisci numero fattura (opzionale):', s.numFattura || '');
+      if (n !== null) s.numFattura = n.trim();
+    } else {
+      s.numFattura = '';
+    }
+    saveToCloud();
+    updateFilterDropdowns();
+    renderServices();
+  }
+}
+
+function renderServices() {
+  const tbody = document.getElementById('servicesList');
+  tbody.innerHTML = '';
+  const list = getFilteredServices();
+  let th=0, hd=0, fd=0, tp=0, tu=0;
+  if (list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="11" class="empty-msg">Nessun servizio trovato.</td></tr>';
+  } else {
+    list.forEach(s => {
+      const p = parseFloat(s.compenso)||0; tp+=p; if(!s.fatturato) tu+=p;
+      const o = String(s.ore).toUpperCase();
+      if(o==='HD') hd++; else if(o==='FD') fd++; else th+=parseFloat(s.ore)||0;
+      const chk = selectedIds.has(s.id);
+      const badge = s.fatturato ? '<span class="badge-fatt">'+(s.numFattura ? 'Fatt. '+s.numFattura : 'Sì')+'</span>' : '<span class="badge-unbilled">No</span>';
+      tbody.innerHTML += '<tr class="'+(s.fatturato?'row-billed ':'')+(chk?'row-selected':'')+'"><td><input type="checkbox" class="chk-pdf" '+(chk?'checked':'')+' onchange="toggleSelection('+s.id+',this.checked)"></td><td>'+new Date(s.data).toLocaleDateString('it-IT')+'</td><td><strong>'+s.servizio+'</strong></td><td>'+s.ore+'</td><td>'+s.motonave+'</td><td>'+s.cliente+'</td><td>'+s.lingua+'</td><td><strong>€ '+p.toFixed(2)+'</strong></td><td><div class="fatturato-cell"><input type="checkbox" class="chk-fatturato" '+(s.fatturato?'checked':'')+' onchange="toggleFatturato('+s.id+',this.checked)">'+badge+'</div></td><td>'+(s.note||'-')+'</td><td><div class="action-btns"><button class="btn-edit" onclick="editService('+s.id+')">Modifica</button><button class="btn-delete" onclick="deleteService('+s.id+')">Elimina</button></div></td></tr>';
+    });
+  }
+  const selList = services.filter(s=>selectedIds.has(s.id));
+  const selPay = selList.reduce((a,b)=>a+(parseFloat(b.compenso)||0),0);
+  document.getElementById('totServizi').textContent = list.length;
+  document.getElementById('totOre').textContent = [th?th+'h':'',hd?hd+'HD':'',fd?fd+'FD':''].filter(Boolean).join('+') || '0 h';
+  document.getElementById('totCompenso').textContent = '€ ' + tp.toFixed(2);
+  document.getElementById('totDaFatturare').textContent = '€ ' + tu.toFixed(2);
+  document.getElementById('btnPdfCount').textContent = selList.length;
+  document.getElementById('totSelezionati').textContent = '€ ' + selPay.toFixed(2);
+}
+
+function resetFilters() { document.getElementById('filterMese').value=''; document.getElementById('filterCliente').value=''; document.getElementById('filterMotonave').value=''; document.getElementById('filterFatturato').value=''; document.getElementById('filterNumFattura').value=''; renderServices(); }
+
+function editService(id) {
+  const s = services.find(x=>x.id===id); if(!s) return;
+  editingId = id;
+  document.getElementById('data').value = s.data;
+  document.getElementById('servizio').value = s.servizio;
+  document.getElementById('motonave').value = s.motonave;
+  document.getElementById('cliente').value = s.cliente;
+  document.getElementById('lingua').value = s.lingua;
+  if(!customOptions.compenso.includes(String(s.compenso))) { customOptions.compenso.push(String(s.compenso)); renderDropdowns(); }
+  document.getElementById('compenso').value = String(s.compenso);
+  document.getElementById('note').value = s.note||'';
+  if(s.ore==='HD'||s.ore==='FD'){ document.getElementById('oreTipo').value=s.ore; handleOreTipoChange(); }
+  else { document.getElementById('oreTipo').value='LIBERO'; handleOreTipoChange(); document.getElementById('oreLibero').value=s.ore; }
+  document.getElementById('formCardBox').classList.add('editing-mode');
+  document.getElementById('submitBtn').textContent = 'Salva Modifiche';
+  document.getElementById('cancelEditBtn').style.display = 'inline-block';
+}
+
+function cancelEdit() {
+  editingId = null;
+  resetFormFields();
+  document.getElementById('formCardBox').classList.remove('editing-mode');
+  document.getElementById('submitBtn').textContent = '+ Registra Servizio';
+  document.getElementById('cancelEditBtn').style.display = 'none';
+}
+
+function saveServiceForm(e) {
+  e.preventDefault();
+  const comp = document.getElementById('compenso').value;
+  if (!comp) { alert('Premi + accanto a Compenso per inserire un importo.'); return; }
+  const ot = document.getElementById('oreTipo').value;
+  const obj = {
+    data: document.getElementById('data').value,
+    servizio: document.getElementById('servizio').value,
+    ore: ot==='LIBERO' ? document.getElementById('oreLibero').value : ot,
+    motonave: document.getElementById('motonave').value,
+    cliente: document.getElementById('cliente').value,
+    lingua: document.getElementById('lingua').value,
+    compenso: comp,
+    note: document.getElementById('note').value.trim()
+  };
+  if (editingId) {
+    const idx = services.findIndex(x=>x.id===editingId);
+    if (idx>-1) services[idx] = {...services[idx], ...obj};
+    cancelEdit();
+  } else {
+    services.push({id:Date.now(), ...obj, fatturato:false, numFattura:''});
+    resetFormFields();
+  }
+  saveToCloud();
+  updateFilterDropdowns();
+  renderServices();
+  checkAutoBackup();
+}
+
+function deleteService(id) {
+  if (confirm('Eliminare servizio?')) {
+    services = services.filter(x=>x.id!==id);
+    selectedIds.delete(id);
+    saveToCloud();
+    updateFilterDropdowns();
+    renderServices();
+  }
+}
+
+function updateBackupStatusLabel() {
+  const el = document.getElementById('backupStatusText');
+  if (!el) return;
+  const lastTs = parseInt(localStorage.getItem('guidaLastBackupTs') || '0', 10);
+  if (!lastTs) {
+    el.textContent = 'Backup auto: ogni 10 gg';
+  } else {
+    const d = new Date(lastTs).toLocaleDateString('it-IT');
+    el.textContent = 'Ultimo backup: ' + d;
+  }
+}
+
+function downloadBackup(isAuto) {
+  const now = Date.now();
+  const dateStr = new Date(now).toISOString().slice(0, 10);
+  const payload = { version: 26, exportedAt: new Date(now).toISOString(), options: customOptions, services: services };
+  const b = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b);
+  a.download = (isAuto ? 'Backup_Auto_Guida_' : 'Backup_Guida_') + dateStr + '.json';
+  a.click();
+  localStorage.setItem('guidaLastBackupTs', String(now));
+  updateBackupStatusLabel();
+}
+
+function checkAutoBackup() {
+  const tenDaysMs = 10 * 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  const lastTs = parseInt(localStorage.getItem('guidaLastBackupTs') || '0', 10);
+  if (!lastTs) {
+    localStorage.setItem('guidaLastBackupTs', String(now));
+    updateBackupStatusLabel();
+    return;
+  }
+  if ((now - lastTs) >= tenDaysMs && services.length > 0) {
+    downloadBackup(true);
+  } else {
+    updateBackupStatusLabel();
+  }
+}
+
+function restoreBackup(e) {
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = function(ev) {
+    try {
+      const d = JSON.parse(ev.target.result);
+      if(d && Array.isArray(d.services)) {
+        services = d.services;
+        if(d.options) customOptions = d.options;
+        saveToCloud();
+        renderDropdowns();
+        renderServices();
+        alert('Backup ripristinato e sincronizzato sul cloud!');
+      } else {
+        alert('File di backup non valido.');
+      }
+    } catch(err) {
+      alert('Errore durante la lettura del file.');
+    }
+  };
+  r.readAsText(f);
+  e.target.value = '';
+}
+
+function exportCSV() {
+  const list = getFilteredServices();
+  if (list.length === 0) { alert('Nessun servizio da esportare.'); return; }
+  const headers = ['Data','Servizio','Ore','Motonave','Cliente','Lingua','Compenso','Fatturato','NumFattura','Note'];
+  const rows = list.map(s => [
+    s.data,
+    '"' + String(s.servizio).replace(/"/g, '""') + '"',
+    s.ore,
+    '"' + String(s.motonave).replace(/"/g, '""') + '"',
+    '"' + String(s.cliente).replace(/"/g, '""') + '"',
+    s.lingua,
+    String(s.compenso).replace('.', ','),
+    s.fatturato ? 'Si' : 'No',
+    '"' + String(s.numFattura || '').replace(/"/g, '""') + '"',
+    '"' + String(s.note || '').replace(/"/g, '""') + '"'
+  ].join(';'));
+  const csvContent = '﻿' + [headers.join(';'), ...rows].join('
+');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'Servizi_Guida_' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+}
+
+function generatePDF() {
+  const selList = services.filter(s => selectedIds.has(s.id)).sort((a,b) => new Date(a.data) - new Date(b.data));
+  if (selList.length === 0) { alert('Seleziona almeno un servizio spuntando la casella PDF a sinistra.'); return; }
+  const tot = selList.reduce((acc, s) => acc + (parseFloat(s.compenso) || 0), 0);
+  const container = document.getElementById('pdfTemplateContainer');
+  container.innerHTML = `
+    <div style="padding:20px;font-family:sans-serif;color:#0f172a;">
+      <h2 style="color:#0369a1;margin-bottom:6px;">Riepilogo Servizi Guida Turistica</h2>
+      <p style="font-size:12px;color:#64748b;margin-bottom:16px;">Generato il ${new Date().toLocaleDateString('it-IT')}</p>
+      <table style="width:100%;border-collapse:collapse;font-size:11px;">
+        <thead>
+          <tr style="background:#e0f2fe;color:#0369a1;">
+            <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Data</th>
+            <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Servizio</th>
+            <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Ore</th>
+            <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Motonave</th>
+            <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Cliente</th>
+            <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Lingua</th>
+            <th style="padding:8px;border:1px solid #cbd5e1;text-align:right;">Compenso</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${selList.map(s => `
+            <tr>
+              <td style="padding:6px 8px;border:1px solid #cbd5e1;">${new Date(s.data).toLocaleDateString('it-IT')}</td>
+              <td style="padding:6px 8px;border:1px solid #cbd5e1;">${s.servizio}</td>
+              <td style="padding:6px 8px;border:1px solid #cbd5e1;">${s.ore}</td>
+              <td style="padding:6px 8px;border:1px solid #cbd5e1;">${s.motonave}</td>
+              <td style="padding:6px 8px;border:1px solid #cbd5e1;">${s.cliente}</td>
+              <td style="padding:6px 8px;border:1px solid #cbd5e1;">${s.lingua}</td>
+              <td style="padding:6px 8px;border:1px solid #cbd5e1;text-align:right;">€ ${(parseFloat(s.compenso)||0).toFixed(2)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+        <tfoot>
+          <tr style="background:#f1f5f9;font-weight:bold;">
+            <td colspan="6" style="padding:8px;border:1px solid #cbd5e1;text-align:right;">TOTALE</td>
+            <td style="padding:8px;border:1px solid #cbd5e1;text-align:right;">€ ${tot.toFixed(2)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  `;
+  html2pdf().from(container).set({
+    margin: 10,
+    filename: 'Riepilogo_Servizi_' + new Date().toISOString().slice(0, 10) + '.pdf',
+    html2canvas: { scale: 2 },
+    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+  }).save();
+}
+
+renderServices();
+checkAutoBackup();
+loadFromCloud();
+</script>
+</body>
+</html>
