@@ -31,7 +31,7 @@ h1{font-size:1.5rem;color:var(--primary-dark)}
 .form-group{display:flex;flex-direction:column}
 .form-group.full-width{grid-column:1/-1}
 label{font-size:.8rem;font-weight:600;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
-input[type="text"],input[type="number"],input[type="date"],input[type="month"],select{padding:10px;border:1px solid var(--border);border-radius:8px;font-size:.95rem;background:#fff;width:100%}
+input[type="text"],input[type="number"],input[type="date"],input[type="month"],input[type="email"],input[type="password"],select{padding:10px;border:1px solid var(--border);border-radius:8px;font-size:.95rem;background:#fff;width:100%}
 input[type="checkbox"]{width:20px;height:20px;cursor:pointer}
 .chk-pdf{accent-color:#8b5cf6}
 .chk-fatturato{accent-color:#10b981}
@@ -47,6 +47,7 @@ button{background:var(--primary);color:#fff;border:none;padding:10px 16px;border
 .btn-backup{background:#0f172a}
 .btn-restore{background:#475569}
 .btn-reset{background:#64748b}
+.btn-logout{background:#dc2626}
 .btn-save-edit{background:#d97706}
 .action-btns{display:flex;gap:6px;justify-content:flex-end}
 .btn-edit{background:#f59e0b;padding:6px 10px;font-size:.8rem}
@@ -64,10 +65,37 @@ tr.row-billed{background:#f0fdf4}
 tr.row-selected{background:#f5f3ff!important}
 tr.row-editing{outline:2px solid #f59e0b;background:#fef3c7!important}
 .empty-msg{text-align:center;padding:24px;color:var(--muted)}
+.login-overlay{position:fixed;inset:0;background:rgba(15,23,42,.88);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9999}
+.login-card{background:#fff;width:100%;max-width:380px;padding:28px;border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.25)}
+.login-card h2{color:var(--primary-dark);font-size:1.3rem;margin-bottom:6px;text-align:center}
+.login-card p{color:var(--muted);font-size:.88rem;margin-bottom:18px;text-align:center}
+.login-card .form-group{margin-bottom:14px}
+.login-card button{width:100%;padding:12px;font-size:1rem;margin-top:4px}
+.login-error{color:#dc2626;font-size:.85rem;margin-top:10px;text-align:center;font-weight:600;min-height:18px}
 </style>
 </head>
 <body>
-<div class="container">
+
+<div id="loginOverlay" class="login-overlay">
+  <div class="login-card">
+    <h2>Accesso Registro Guida</h2>
+    <p>Inserisci le tue credenziali per sincronizzare i dati</p>
+    <form onsubmit="handleLogin(event)">
+      <div class="form-group">
+        <label for="loginEmail">Email</label>
+        <input type="email" id="loginEmail" required autocomplete="email" placeholder="tua@email.it">
+      </div>
+      <div class="form-group">
+        <label for="loginPassword">Password</label>
+        <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="••••••••">
+      </div>
+      <button type="submit" id="loginSubmitBtn">Accedi</button>
+      <div id="loginErrorMsg" class="login-error"></div>
+    </form>
+  </div>
+</div>
+
+<div class="container" id="appMainContainer" style="display:none">
 <header>
 <h1>Registro Servizi Guida</h1>
 <div class="header-actions">
@@ -77,6 +105,7 @@ tr.row-editing{outline:2px solid #f59e0b;background:#fef3c7!important}
 <button class="btn-export" onclick="exportCSV()">Esporta CSV</button>
 <button class="btn-backup" onclick="downloadBackup(false)">Scarica Backup</button>
 <button class="btn-restore" onclick="document.getElementById('backupFileInput').click()">Ripristina Backup</button>
+<button class="btn-logout" onclick="handleLogout()">Esci</button>
 <input type="file" id="backupFileInput" accept=".json" style="display:none" onchange="restoreBackup(event)">
 </div>
 </header>
@@ -139,6 +168,8 @@ tr.row-editing{outline:2px solid #f59e0b;background:#fef3c7!important}
 const SUPABASE_URL = 'https://ctoowiqmletmoklnquuu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_9jWz7mYDhIJt-C5W4oBn5Q_fbqZC2K_';
 
+let authSession = JSON.parse(localStorage.getItem('guidaAuthSession') || 'null');
+
 function setSyncStatus(text, type) {
   const el = document.getElementById('syncStatusText');
   if (!el) return;
@@ -149,6 +180,104 @@ function setSyncStatus(text, type) {
 window.onerror = function(msg) {
   setSyncStatus('Errore JS: ' + String(msg).slice(0, 35), 'err');
 };
+
+function showAppUI(loggedIn) {
+  document.getElementById('loginOverlay').style.display = loggedIn ? 'none' : 'flex';
+  document.getElementById('appMainContainer').style.display = loggedIn ? 'block' : 'none';
+}
+
+async function handleLogin(e) {
+  e.preventDefault();
+  const email = document.getElementById('loginEmail').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  const btn = document.getElementById('loginSubmitBtn');
+  const errEl = document.getElementById('loginErrorMsg');
+  errEl.textContent = '';
+  btn.disabled = true;
+  btn.textContent = 'Accesso in corso...';
+
+  try {
+    const res = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=password', {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_KEY,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ email: email, password: password })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error_description || data.msg || 'Credenziali non valide');
+    }
+    authSession = {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      expires_at: Date.now() + ((data.expires_in || 3600) * 1000) - 60000
+    };
+    localStorage.setItem('guidaAuthSession', JSON.stringify(authSession));
+    showAppUI(true);
+    await loadFromCloud();
+  } catch (err) {
+    errEl.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Accedi';
+  }
+}
+
+function handleLogout() {
+  if (!confirm('Vuoi uscire dal tuo account?')) return;
+  authSession = null;
+  localStorage.removeItem('guidaAuthSession');
+  showAppUI(false);
+}
+
+async function ensureValidToken() {
+  if (!authSession || !authSession.access_token) return null;
+  if (Date.now() < (authSession.expires_at || 0)) {
+    return authSession.access_token;
+  }
+  if (!authSession.refresh_token) {
+    authSession = null;
+    localStorage.removeItem('guidaAuthSession');
+    showAppUI(false);
+    return null;
+  }
+  try {
+    const res = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_KEY,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ refresh_token: authSession.refresh_token })
+    });
+    if (!res.ok) throw new Error('Sessione scaduta');
+    const data = await res.json();
+    authSession = {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      expires_at: Date.now() + ((data.expires_in || 3600) * 1000) - 60000
+    };
+    localStorage.setItem('guidaAuthSession', JSON.stringify(authSession));
+    return authSession.access_token;
+  } catch (e) {
+    authSession = null;
+    localStorage.removeItem('guidaAuthSession');
+    showAppUI(false);
+    return null;
+  }
+}
+
+async function getAuthHeaders(extra) {
+  const token = await ensureValidToken();
+  if (!token) return null;
+  return Object.assign({
+    'apikey': SUPABASE_KEY,
+    'Authorization': 'Bearer ' + token,
+    'Content-Type': 'application/json'
+  }, extra || {});
+}
 
 document.getElementById('data').valueAsDate = new Date();
 
@@ -178,24 +307,20 @@ let services = JSON.parse(localStorage.getItem('guidaServices') || '[]');
 let selectedIds = new Set();
 let editingId = null;
 
-function getSupabaseHeaders(extra) {
-  const h = {
-    'apikey': SUPABASE_KEY,
-    'Content-Type': 'application/json'
-  };
-  if (!SUPABASE_KEY.startsWith('sb_publishable_')) {
-    h['Authorization'] = 'Bearer ' + SUPABASE_KEY;
-  }
-  return Object.assign(h, extra || {});
-}
-
 async function loadFromCloud() {
+  const headers = await getAuthHeaders();
+  if (!headers) return;
   setSyncStatus('Cloud: caricamento...', '');
   try {
     const res = await fetch(SUPABASE_URL + '/rest/v1/app_data?id=eq.principale&select=services,options', {
       method: 'GET',
-      headers: getSupabaseHeaders()
+      headers: headers
     });
+
+    if (res.status === 401 || res.status === 403) {
+      handleLogout();
+      return;
+    }
 
     if (!res.ok) {
       const errTxt = await res.text();
@@ -232,13 +357,15 @@ async function loadFromCloud() {
 async function saveToCloud() {
   localStorage.setItem('guidaServices', JSON.stringify(services));
   localStorage.setItem('guidaOptions', JSON.stringify(customOptions));
+  const headers = await getAuthHeaders({
+    'Prefer': 'resolution=merge-duplicates,return=minimal'
+  });
+  if (!headers) return;
   setSyncStatus('Cloud: salvataggio...', '');
   try {
     const res = await fetch(SUPABASE_URL + '/rest/v1/app_data', {
       method: 'POST',
-      headers: getSupabaseHeaders({
-        'Prefer': 'resolution=merge-duplicates,return=minimal'
-      }),
+      headers: headers,
       body: JSON.stringify({
         id: 'principale',
         services: services,
@@ -616,7 +743,12 @@ function generatePDF() {
 
 renderServices();
 checkAutoBackup();
-loadFromCloud();
+if (authSession && authSession.access_token) {
+  showAppUI(true);
+  loadFromCloud();
+} else {
+  showAppUI(false);
+}
 </script>
 </body>
 </html>
