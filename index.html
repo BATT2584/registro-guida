@@ -71,7 +71,7 @@ tr.row-editing{outline:2px solid #f59e0b;background:#fef3c7!important}
 <header>
 <h1>Registro Servizi Guida</h1>
 <div class="header-actions">
-<span class="sync-status" id="syncStatusText" onclick="loadFromCloud()" title="Clicca per forzare sincronizzazione">Cloud: connessione...</span>
+<span class="sync-status" id="syncStatusText" onclick="loadFromCloud()" title="Clicca per forzare sincronizzazione">Cloud: avvio...</span>
 <span class="backup-status" id="backupStatusText">Backup auto: attivo (10 gg)</span>
 <button class="btn-pdf" onclick="generatePDF()">Scarica PDF (<span id="btnPdfCount">0</span>)</button>
 <button class="btn-export" onclick="exportCSV()">Esporta CSV</button>
@@ -146,6 +146,10 @@ function setSyncStatus(text, type) {
   el.className = 'sync-status' + (type ? ' ' + type : '');
 }
 
+window.onerror = function(msg) {
+  setSyncStatus('Errore JS: ' + String(msg).slice(0, 35), 'err');
+};
+
 document.getElementById('data').valueAsDate = new Date();
 
 const defaultOptions = {
@@ -174,21 +178,28 @@ let services = JSON.parse(localStorage.getItem('guidaServices') || '[]');
 let selectedIds = new Set();
 let editingId = null;
 
+function getSupabaseHeaders(extra) {
+  const h = {
+    'apikey': SUPABASE_KEY,
+    'Content-Type': 'application/json'
+  };
+  if (!SUPABASE_KEY.startsWith('sb_publishable_')) {
+    h['Authorization'] = 'Bearer ' + SUPABASE_KEY;
+  }
+  return Object.assign(h, extra || {});
+}
+
 async function loadFromCloud() {
   setSyncStatus('Cloud: caricamento...', '');
   try {
     const res = await fetch(SUPABASE_URL + '/rest/v1/app_data?id=eq.principale&select=services,options', {
       method: 'GET',
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': 'Bearer ' + SUPABASE_KEY,
-        'Content-Type': 'application/json'
-      }
+      headers: getSupabaseHeaders()
     });
 
     if (!res.ok) {
       const errTxt = await res.text();
-      throw new Error('HTTP ' + res.status + ': ' + errTxt);
+      throw new Error('HTTP ' + res.status + ' ' + errTxt);
     }
 
     const rows = await res.json();
@@ -214,7 +225,7 @@ async function loadFromCloud() {
     }
   } catch (err) {
     console.error('Errore loadFromCloud:', err);
-    setSyncStatus('Cloud: errore (' + err.message.slice(0, 35) + ')', 'err');
+    setSyncStatus('Cloud: errore (' + err.message.slice(0, 40) + ')', 'err');
   }
 }
 
@@ -225,12 +236,9 @@ async function saveToCloud() {
   try {
     const res = await fetch(SUPABASE_URL + '/rest/v1/app_data', {
       method: 'POST',
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': 'Bearer ' + SUPABASE_KEY,
-        'Content-Type': 'application/json',
+      headers: getSupabaseHeaders({
         'Prefer': 'resolution=merge-duplicates,return=minimal'
-      },
+      }),
       body: JSON.stringify({
         id: 'principale',
         services: services,
@@ -241,12 +249,12 @@ async function saveToCloud() {
 
     if (!res.ok) {
       const errTxt = await res.text();
-      throw new Error('HTTP ' + res.status + ': ' + errTxt);
+      throw new Error('HTTP ' + res.status + ' ' + errTxt);
     }
     setSyncStatus('Cloud: sincronizzato', 'ok');
   } catch (err) {
     console.error('Errore saveToCloud:', err);
-    setSyncStatus('Cloud: errore salvataggio', 'err');
+    setSyncStatus('Cloud: errore (' + err.message.slice(0, 40) + ')', 'err');
   }
 }
 
