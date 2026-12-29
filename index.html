@@ -869,18 +869,16 @@ function confirmGeneratePDF() {
   tfoot.appendChild(footTr);
   table.appendChild(tfoot);
 
-  doc.body.appendChild(table);
+    doc.body.appendChild(table);
   setTimeout(function() { w.focus(); w.print(); }, 250);
 }
-  if (document.visibilityState === 'visible' && authSession && authSession.access_token) {
-    loadFromCloud(true);
-  }
+
+document.addEventListener('visibilitychange', function() {
+  if (document.visibilityState === 'visible' && authSession && authSession.access_token) loadFromCloud(true);
 });
 
 window.addEventListener('focus', function() {
-  if (authSession && authSession.access_token) {
-    loadFromCloud(true);
-  }
+  if (authSession && authSession.access_token) loadFromCloud(true);
 });
 
 renderServices();
@@ -894,3 +892,4 @@ if (authSession && authSession.access_token) {
 </script>
 </body>
 </html>
+
