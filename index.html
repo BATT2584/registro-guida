@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Registro Servizi Guida Turistica</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/https://cloudflare.com"></script>
 <style>
 :root{--primary:#0284c7;--primary-dark:#0369a1;--bg:#f1f5f9;--card:#fff;--text:#0f172a;--muted:#64748b;--border:#cbd5e1;--accent-bg:#e0f2fe}
 *{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
@@ -76,6 +75,18 @@ tr.row-editing{outline:2px solid #f59e0b;background:#fef3c7!important}
 .modal-check-row span{font-size:.9rem;font-weight:600;color:#166534;text-transform:none}
 .modal-actions{display:flex;gap:10px;margin-top:16px}
 .modal-actions button{flex:1;padding:11px}
+#printArea{display:none}
+@media print{
+  body{background:#fff;padding:0}
+  #appMainContainer,#loginOverlay,#pdfModalOverlay{display:none!important}
+  #printArea{display:block!important;padding:10px;color:#0f172a}
+  #printArea h2{color:#0369a1;margin-bottom:4px;font-size:18px}
+  #printArea p{font-size:11px;color:#64748b;margin-bottom:14px}
+  #printArea table{width:100%;border-collapse:collapse;font-size:10px}
+  #printArea th{background:#e0f2fe!important;color:#0369a1!important;padding:6px;border:1px solid #cbd5e1;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printArea td{padding:5px 6px;border:1px solid #cbd5e1}
+  #printArea tfoot td{background:#f1f5f9!important;font-weight:bold;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 </style>
 </head>
 <body>
@@ -113,10 +124,12 @@ tr.row-editing{outline:2px solid #f59e0b;background:#fef3c7!important}
     </div>
     <div class="modal-actions">
       <button type="button" class="btn-reset" onclick="closePdfModal()">Annulla</button>
-      <button type="button" class="btn-pdf" onclick="confirmGeneratePDF()">Genera PDF</button>
+      <button type="button" class="btn-pdf" onclick="confirmGeneratePDF()">Stampa / Salva PDF</button>
     </div>
   </div>
 </div>
+
+<div id="printArea"></div>
 
 <div class="container" id="appMainContainer" style="display:none">
 <header>
@@ -185,10 +198,9 @@ tr.row-editing{outline:2px solid #f59e0b;background:#fef3c7!important}
 </table>
 </div>
 </div>
-<div style="position:fixed;left:-9999px;top:0;width:800px;background:#fff"><div id="pdfTemplateContainer"></div></div>
 
 <script>
-const SUPABASE_URL = 'https://ctoowiqmletmoklnquuu.supabase.co';
+const SUPABASE_URL = 'https://supabase.co';
 const SUPABASE_KEY = 'sb_publishable_9jWz7mYDhIJt-C5W4oBn5Q_fbqZC2K_';
 
 let authSession = JSON.parse(localStorage.getItem('guidaAuthSession') || 'null');
@@ -201,10 +213,6 @@ function setSyncStatus(text, type) {
   el.textContent = text;
   el.className = 'sync-status' + (type ? ' ' + type : '');
 }
-
-window.onerror = function(msg) {
-  setSyncStatus('Errore JS: ' + String(msg).slice(0, 35), 'err');
-};
 
 function showAppUI(loggedIn) {
   document.getElementById('loginOverlay').style.display = loggedIn ? 'none' : 'flex';
@@ -224,16 +232,11 @@ async function handleLogin(e) {
   try {
     const res = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=password', {
       method: 'POST',
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Content-Type': 'application/json'
-      },
+      headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: email, password: password })
     });
     const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error_description || data.msg || 'Credenziali non valide');
-    }
+    if (!res.ok) throw new Error(data.error_description || data.msg || 'Credenziali non valide');
     authSession = {
       access_token: data.access_token,
       refresh_token: data.refresh_token,
@@ -259,9 +262,7 @@ function handleLogout() {
 
 async function ensureValidToken() {
   if (!authSession || !authSession.access_token) return null;
-  if (Date.now() < (authSession.expires_at || 0)) {
-    return authSession.access_token;
-  }
+  if (Date.now() < (authSession.expires_at || 0)) return authSession.access_token;
   if (!authSession.refresh_token) {
     authSession = null;
     localStorage.removeItem('guidaAuthSession');
@@ -271,10 +272,7 @@ async function ensureValidToken() {
   try {
     const res = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
       method: 'POST',
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Content-Type': 'application/json'
-      },
+      headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: authSession.refresh_token })
     });
     if (!res.ok) throw new Error('Sessione scaduta');
@@ -307,546 +305,4 @@ async function getAuthHeaders(extra) {
 document.getElementById('data').valueAsDate = new Date();
 
 const defaultOptions = {
-  servizio: ["A Cooking Class at Villa Trinità","Ancient Ortigia by foot","Beautiful Taormina & Mt Etna","Best of Mt Etna & Taormina","Best of Sicily","Castelmola e Taormina","Castelmola, W.T. & Cannoli","Catania e Taormina","Catania on your own","Colata del '92 & Gival","Cooking Class","Delightful Taormina & Mt Etna","Etna","Etna - privati","Etna & Taormina","Etna Adventure by Super Truck","Etna am","Etna con risalita","Etna e Taormina (privati-canadesi)","Etna lava & wine","Exclusive MT Etna & Taormina","Exclusive Taormina & Messina","Ganzirri lake + pranzo","Giro Lipari","Giro Lipari + Pizza","Giro Lipari + Museo","Grand Tour of Sicily (Fendt Party)","Grand Tour of Sicily (Killian Party)","Grand Tour of Sicily: Mt Etna & Taormina","Lipari Vulcano","Lovely Taormina","Messina & Taormina","Messina City Tour","Milazzo","Milazzo con privati","MT Etna & Alcantara G.","MT Etna & Gival","MT Etna & Murgo","Mt Etna & Taormina","Mt Etna 3000 m","MT Etna 4x4 Adventure","MT Etna 4x4 Expedition","Murgo Winery & Sicilian C.","Murphy Party","of MT Etna","Panoramic Slopes of MT Etna","Panoramico Messina","Private Tour (Schreiber)","Privati","Privati - Milazzo & Taormina","Privati - Squarzini Party","Privati (Cuming Brooke)","Privati (Lagomasino)","Privati (Sullivan party)","Privati (Waver Party)","Privati Begay/Davidson","Reggio & Scilla","Reggio & Scilla (Privati)","San Michele Wine Tasting","Savoca & Cast. Schiavi","Savoca & Forza D'Agrò","Sicilian panorama","Sicilian Wine","Taormina","Taormina & Castelmola","Taormina & Gambino","Taormina & MT Etna","Taormina & Murgo","Taormina (5H)","Taormina am","Taormina By Land & Sea","Taormina e Castello degli Schiavi","Taormina e Castelmola (privati-Siman)","Taormina Late Riser","Taormina pm","Taormina, Lava River & Wine Tasting","Taormina, Lava River, Wine & Jewels","Tindari","Tindari e Milazzo","Ultimate Taormina","Vulcano Boat Tour","W. T. at Tenuta Castellaro","Walking Tour Lipari","Walking tour Lipari (Russo family)","Walking tour Lipari + Museo","Walking tour Messina"],
-  motonave: ["Nessuna","Allura","Ambiance","Arcadia","Armonia","Aurora","Azura","Brilliance OTS","C. Ascent","C. Constellation","Caribbean Princess","Carnival Legend","Carnival Miracle","Celebrity Ascent","Celebrity Beyond","Celebrity Constellation","Celebrity Edge","Celebrity Reflection","Celebrity Silhouette","Celebrity Xcel","Celestyal Discovery","Club Med 2","Costa Fortuna","Costa Smeralda","Crystal Serenity","Crystal Symphony","Disney Dream","Disney Fantasy","Disney Magic","Enchanted Princess","Enchantment OTS","Evrima","Explora I","Explora II","Explorer of the Seas","Fantasia","Four Seasons 1","Grp Crédit Agricole","Grp far Tour","Hamburg","La Belle de l'Adriatique","L'Austral","Le Boreal","Le Bougainville","Le Champlain","Le Dumont d'Urville","Le Lyrial","Lirica","Magnifica","Majestic Princess","Marella Explorer","Marella Explorer 2","Marella Voyager","Marina","N. Breakaway","Nautica","Nieuw Statendam","Norwegian Dawn","Norwegian Epic","Norwegian Escape","Norwegian Gem","Norwegian Getaway","Norwegian Sky","Norwegian Viva","Odyssey Of The Seas","Oosterdam","Plein Cap","Queen Anne","Queen Victoria","Regatta","Renaissance","Riviera","Sea Cloud II","Sea Dream","Sea Dream II","Seabourn Encore","Seabourn Ovation","Seabourn Sojourn","Seashore","Seven Seas Grandeur","Seven Seas Mariner","Seven Seas Navigator","Seven Seas Splendor","Seven Seas Voyager","Silver Dawn","Silver Moon","Silver Muse","Silver Ray","Silver Shadow","Silver Spirit","Silver Whisper","Sinfonia","Sirena","Star Legend","Star Pride","Sun Princess","The World","Variety Voyager","Viking Jupiter","Viking Mars","Viking Mira","Viking Neptune","Viking Saturn","Viking Sea","Viking Sky","Viking Star","Viking Vela","Viking Venus","Viking Vesta","Vista","Volendam","Voyager of the Seas","Wind Star","Wind Surf","World Asia","World Europa","World Navigator","World Traveller"],
-  cliente: ["Agemars Srl","Cassata Travel Srl","De Stefano Speciale & C Srl","Dimensione Sicilia","GADIS Tourist Service","Lisciotto Turismo Srl","Merity Incoming","Missing Italia Srl","MSC Sicilia Srl","Naxos Travel Service","Santi Lisciotto Srl","Sicilissimo Incoming Srl","Sicily Events Srl","Spotlight on Sicily Srl","Trumpy Tours Srl","TUI Italia Srl"],
-  lingua: ["IT","EN","FR","ES","DE"],
-  compenso: []
-};
 
-let customOptions = JSON.parse(localStorage.getItem('guidaOptions') || '{}');
-if (!localStorage.getItem('guidaListsV25')) {
-  customOptions = {
-    servizio: [...defaultOptions.servizio].sort((a,b)=>a.localeCompare(b,'it')),
-    cliente: [...defaultOptions.cliente].sort((a,b)=>a.localeCompare(b,'it')),
-    motonave: ['Nessuna', ...defaultOptions.motonave.filter(m=>m!=='Nessuna').sort((a,b)=>a.localeCompare(b,'it'))],
-    lingua: [...defaultOptions.lingua],
-    compenso: []
-  };
-  localStorage.setItem('guidaOptions', JSON.stringify(customOptions));
-  localStorage.setItem('guidaListsV25', 'true');
-}
-if (!Array.isArray(customOptions.compenso)) customOptions.compenso = [];
-
-let services = JSON.parse(localStorage.getItem('guidaServices') || '[]');
-let selectedIds = new Set();
-let editingId = null;
-
-async function loadFromCloud(silent) {
-  if (isSyncing || editingId) return;
-  if (silent && (Date.now() - lastLocalSaveTs < 6000)) return;
-  const headers = await getAuthHeaders({ 'Cache-Control': 'no-cache' });
-  if (!headers) return;
-  isSyncing = true;
-  if (!silent) setSyncStatus('Cloud: aggiornamento...', '');
-  const reqStartedAt = Date.now();
-  try {
-    const res = await fetch(SUPABASE_URL + '/rest/v1/app_data?id=eq.principale&select=services,options' + reqStartedAt, {
-      method: 'GET',
-      headers: headers,
-      cache: 'no-store'
-    });
-
-    if (res.status === 401 || res.status === 403) {
-      isSyncing = false;
-      handleLogout();
-      return;
-    }
-
-    if (!res.ok) {
-      const errTxt = await res.text();
-      throw new Error('HTTP ' + res.status + ' ' + errTxt);
-    }
-
-    const rows = await res.json();
-    if (lastLocalSaveTs > reqStartedAt) {
-      isSyncing = false;
-      return;
-    }
-
-    if (Array.isArray(rows) && rows.length > 0) {
-      const data = rows[0];
-      if (Array.isArray(data.services)) {
-        services = data.services;
-        localStorage.setItem('guidaServices', JSON.stringify(services));
-        const validIds = new Set(services.map(s => s.id));
-        selectedIds.forEach(id => { if (!validIds.has(id)) selectedIds.delete(id); });
-      }
-
-      if (data.options && Object.keys(data.options).length > 0) {
-        customOptions = data.options;
-        localStorage.setItem('guidaOptions', JSON.stringify(customOptions));
-      }
-      renderDropdowns();
-      renderServices();
-      const nowStr = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-      setSyncStatus('Cloud: sincronizzato (' + nowStr + ')', 'ok');
-    } else {
-      isSyncing = false;
-      await saveToCloud();
-      return;
-    }
-  } catch (err) {
-    console.error('Errore loadFromCloud:', err);
-    setSyncStatus('Cloud: errore (' + err.message.slice(0, 40) + ')', 'err');
-  } finally {
-    isSyncing = false;
-  }
-}
-
-async function saveToCloud() {
-  lastLocalSaveTs = Date.now();
-  localStorage.setItem('guidaServices', JSON.stringify(services));
-  localStorage.setItem('guidaOptions', JSON.stringify(customOptions));
-  const headers = await getAuthHeaders({
-    'Prefer': 'return=minimal'
-  });
-  if (!headers) return;
-  isSyncing = true;
-  setSyncStatus('Cloud: salvataggio...', '');
-  const payload = JSON.stringify({
-    services: services,
-    options: customOptions,
-    updated_at: new Date().toISOString()
-  });
-  try {
-    let res = await fetch(SUPABASE_URL + '/rest/v1/app_data?id=eq.principale', {
-      method: 'PATCH',
-      headers: headers,
-      body: payload
-    });
-
-    if (!res.ok) {
-      const errTxt = await res.text();
-      throw new Error('HTTP ' + res.status + ' ' + errTxt);
-    }
-    lastLocalSaveTs = Date.now();
-    const nowStr = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
-    setSyncStatus('Cloud: sincronizzato (' + nowStr + ')', 'ok');
-  } catch (err) {
-    console.error('Errore saveToCloud:', err);
-    setSyncStatus('Cloud: errore (' + err.message.slice(0, 40) + ')', 'err');
-  } finally {
-    isSyncing = false;
-  }
-}
-
-function renderDropdowns() {
-  ['servizio','motonave','cliente','lingua','compenso'].forEach(key => {
-    const sel = document.getElementById(key);
-    const list = customOptions[key] || defaultOptions[key];
-    const cur = sel.value;
-    sel.innerHTML = '';
-    const emptyOpt = document.createElement('option');
-    emptyOpt.value = '';
-    emptyOpt.textContent = (key === 'compenso' && list.length === 0) ? '-- Premi + per aggiungere --' : '-- Seleziona --';
-    sel.appendChild(emptyOpt);
-    list.forEach(opt => {
-      const o = document.createElement('option');
-      o.value = opt;
-      o.textContent = key === 'compenso' ? '€ ' + opt : opt;
-      sel.appendChild(o);
-    });
-    if (list.includes(cur)) sel.value = cur;
-    else sel.value = '';
-  });
-  updateFilterDropdowns();
-}
-
-function updateFilterDropdowns() {
-  const fc = document.getElementById('filterCliente');
-  const fm = document.getElementById('filterMotonave');
-  const fn = document.getElementById('filterNumFattura');
-  const sc = fc.value, sm = fm.value, sn = fn.value;
-
-  fc.innerHTML = '<option value="">Tutti i clienti</option>';
-  (customOptions.cliente || []).forEach(c => { fc.innerHTML += '<option value="'+c+'">'+c+'</option>'; });
-
-  fm.innerHTML = '<option value="">Tutte le motonavi</option>';
-  (customOptions.motonave || []).forEach(m => { fm.innerHTML += '<option value="'+m+'">'+m+'</option>'; });
-
-  const fattureSet = new Set();
-  services.forEach(s => { if (s.fatturato && s.numFattura && String(s.numFattura).trim() !== '') fattureSet.add(String(s.numFattura).trim()); });
-  const fattureList = Array.from(fattureSet).sort((a,b) => a.localeCompare(b, 'it', {numeric: true}));
-
-  fn.innerHTML = '<option value="">Tutte le fatture</option>';
-  fattureList.forEach(num => { fn.innerHTML += '<option value="'+num+'">Fattura n. '+num+'</option>'; });
-
-  fc.value = sc;
-  fm.value = sm;
-  fn.value = fattureList.includes(sn) ? sn : '';
-}
-
-renderDropdowns();
-
-function addOption(key, msg) {
-  const val = prompt(msg);
-  if (!val || !val.trim()) return;
-  let fmt = key === 'lingua' ? val.trim().toUpperCase() : val.trim();
-  if (key === 'compenso') {
-    const num = parseFloat(fmt.replace(',', '.'));
-    if (isNaN(num) || num <= 0) { alert('Importo non valido'); return; }
-    fmt = String(num);
-  }
-  if (!customOptions[key].includes(fmt)) {
-    customOptions[key].push(fmt);
-    if (key === 'compenso') customOptions[key].sort((a,b)=>parseFloat(a)-parseFloat(b));
-    else if (key !== 'lingua') customOptions[key].sort((a,b)=>a.localeCompare(b,'it'));
-    saveToCloud();
-    renderDropdowns();
-    document.getElementById(key).value = fmt;
-  }
-}
-
-function removeOption(key) {
-  const val = document.getElementById(key).value;
-  if (!val) { alert('Seleziona prima la voce da eliminare.'); return; }
-  if (key !== 'compenso' && customOptions[key].length <= 1) return;
-  if (confirm('Rimuovere "' + val + '"?')) {
-    customOptions[key] = customOptions[key].filter(x => x !== val);
-    saveToCloud();
-    renderDropdowns();
-  }
-}
-
-function handleOreTipoChange() {
-  const t = document.getElementById('oreTipo').value;
-  const inp = document.getElementById('oreLibero');
-  inp.style.display = t === 'LIBERO' ? 'block' : 'none';
-  inp.required = t === 'LIBERO';
-  if (t !== 'LIBERO') inp.value = '';
-}
-
-function resetFormFields() {
-  document.getElementById('serviceForm').reset();
-  document.getElementById('data').valueAsDate = new Date();
-  ['servizio','oreTipo','motonave','cliente','lingua','compenso'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.value = '';
-  });
-  handleOreTipoChange();
-}
-
-function getFilteredServices() {
-  const m = document.getElementById('filterMese').value;
-  const c = document.getElementById('filterCliente').value;
-  const n = document.getElementById('filterMotonave').value;
-  const f = document.getElementById('filterFatturato').value;
-  const nf = document.getElementById('filterNumFattura').value;
-  return services.filter(s => (!m || s.data.startsWith(m)) && (!c || s.cliente === c) && (!n || s.motonave === n) && (!f || (f==='si'?s.fatturato:!s.fatturato)) && (!nf || (s.fatturato && String(s.numFattura).trim() === nf))).sort((a,b)=>new Date(b.data)-new Date(a.data));
-}
-
-function toggleSelection(id, chk) { chk ? selectedIds.add(id) : selectedIds.delete(id); renderServices(); }
-function toggleSelectAll(chk) { getFilteredServices().forEach(s => chk ? selectedIds.add(s.id) : selectedIds.delete(s.id)); renderServices(); }
-function toggleFatturato(id, chk) {
-  const s = services.find(x=>x.id===id);
-  if(s){
-    s.fatturato = chk;
-    if(chk) {
-      const n = prompt('Inserisci numero fattura (opzionale):', s.numFattura || '');
-      if (n !== null) s.numFattura = n.trim();
-    } else {
-      s.numFattura = '';
-    }
-    saveToCloud();
-    updateFilterDropdowns();
-    renderServices();
-  }
-}
-
-function renderServices() {
-  const tbody = document.getElementById('servicesList');
-  tbody.innerHTML = '';
-  const list = getFilteredServices();
-  let th=0, hd=0, fd=0, tp=0, tu=0;
-  if (list.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="11" class="empty-msg">Nessun servizio trovato.</td></tr>';
-  } else {
-    list.forEach(s => {
-      const p = parseFloat(s.compenso)||0; tp+=p; if(!s.fatturato) tu+=p;
-      const o = String(s.ore).toUpperCase();
-      if(o==='HD') hd++; else if(o==='FD') fd++; else th+=parseFloat(s.ore)||0;
-      const chk = selectedIds.has(s.id);
-      const badge = s.fatturato ? '<span class="badge-fatt">'+(s.numFattura ? 'Fatt. '+s.numFattura : 'Sì')+'</span>' : '<span class="badge-unbilled">No</span>';
-      tbody.innerHTML += '<tr class="'+(s.fatturato?'row-billed ':'')+(chk?'row-selected':'')+'"><td><input type="checkbox" class="chk-pdf" '+(chk?'checked':'')+' onchange="toggleSelection('+s.id+',this.checked)"></td><td>'+new Date(s.data).toLocaleDateString('it-IT')+'</td><td><strong>'+s.servizio+'</strong></td><td>'+s.ore+'</td><td>'+s.motonave+'</td><td>'+s.cliente+'</td><td>'+s.lingua+'</td><td><strong>€ '+p.toFixed(2)+'</strong></td><td><div class="fatturato-cell"><input type="checkbox" class="chk-fatturato" '+(s.fatturato?'checked':'')+' onchange="toggleFatturato('+s.id+',this.checked)">'+badge+'</div></td><td>'+(s.note||'-')+'</td><td><div class="action-btns"><button class="btn-edit" onclick="editService('+s.id+')">Modifica</button><button class="btn-delete" onclick="deleteService('+s.id+')">Elimina</button></div></td></tr>';
-    });
-  }
-  const selList = services.filter(s=>selectedIds.has(s.id));
-  const selPay = selList.reduce((a,b)=>a+(parseFloat(b.compenso)||0),0);
-  document.getElementById('totServizi').textContent = list.length;
-  document.getElementById('totOre').textContent = [th?th+'h':'',hd?hd+'HD':'',fd?fd+'FD':''].filter(Boolean).join('+') || '0 h';
-  document.getElementById('totCompenso').textContent = '€ ' + tp.toFixed(2);
-  document.getElementById('totDaFatturare').textContent = '€ ' + tu.toFixed(2);
-  document.getElementById('btnPdfCount').textContent = selList.length;
-  document.getElementById('totSelezionati').textContent = '€ ' + selPay.toFixed(2);
-}
-
-function resetFilters() { document.getElementById('filterMese').value=''; document.getElementById('filterCliente').value=''; document.getElementById('filterMotonave').value=''; document.getElementById('filterFatturato').value=''; document.getElementById('filterNumFattura').value=''; renderServices(); }
-
-function editService(id) {
-  const s = services.find(x=>x.id===id); if(!s) return;
-  editingId = id;
-  document.getElementById('data').value = s.data;
-  document.getElementById('servizio').value = s.servizio;
-  document.getElementById('motonave').value = s.motonave;
-  document.getElementById('cliente').value = s.cliente;
-  document.getElementById('lingua').value = s.lingua;
-  if(!customOptions.compenso.includes(String(s.compenso))) { customOptions.compenso.push(String(s.compenso)); renderDropdowns(); }
-  document.getElementById('compenso').value = String(s.compenso);
-  document.getElementById('note').value = s.note||'';
-  if(s.ore==='HD'||s.ore==='FD'){ document.getElementById('oreTipo').value=s.ore; handleOreTipoChange(); }
-  else { document.getElementById('oreTipo').value='LIBERO'; handleOreTipoChange(); document.getElementById('oreLibero').value=s.ore; }
-  document.getElementById('formCardBox').classList.add('editing-mode');
-  document.getElementById('submitBtn').textContent = 'Salva Modifiche';
-  document.getElementById('cancelEditBtn').style.display = 'inline-block';
-}
-
-function cancelEdit() {
-  editingId = null;
-  resetFormFields();
-  document.getElementById('formCardBox').classList.remove('editing-mode');
-  document.getElementById('submitBtn').textContent = '+ Registra Servizio';
-  document.getElementById('cancelEditBtn').style.display = 'none';
-}
-
-function saveServiceForm(e) {
-  e.preventDefault();
-  const comp = document.getElementById('compenso').value;
-  if (!comp) { alert('Premi + accanto a Compenso per inserire un importo.'); return; }
-  const ot = document.getElementById('oreTipo').value;
-  const obj = {
-    data: document.getElementById('data').value,
-    servizio: document.getElementById('servizio').value,
-    ore: ot==='LIBERO' ? document.getElementById('oreLibero').value : ot,
-    motonave: document.getElementById('motonave').value,
-    cliente: document.getElementById('cliente').value,
-    lingua: document.getElementById('lingua').value,
-    compenso: comp,
-    note: document.getElementById('note').value.trim()
-  };
-  if (editingId) {
-    const idx = services.findIndex(x=>x.id===editingId);
-    if (idx>-1) services[idx] = {...services[idx], ...obj};
-    cancelEdit();
-  } else {
-    services.push({id:Date.now(), ...obj, fatturato:false, numFattura:''});
-    resetFormFields();
-  }
-  saveToCloud();
-  updateFilterDropdowns();
-  renderServices();
-  checkAutoBackup();
-}
-
-function deleteService(id) {
-  if (confirm('Eliminare servizio?')) {
-    services = services.filter(x=>x.id!==id);
-    selectedIds.delete(id);
-    saveToCloud();
-    updateFilterDropdowns();
-    renderServices();
-  }
-}
-
-function updateBackupStatusLabel() {
-  const el = document.getElementById('backupStatusText');
-  if (!el) return;
-  const lastTs = parseInt(localStorage.getItem('guidaLastBackupTs') || '0', 10);
-  if (!lastTs) {
-    el.textContent = 'Backup auto: ogni 10 gg';
-  } else {
-    const d = new Date(lastTs).toLocaleDateString('it-IT');
-    el.textContent = 'Ultimo backup: ' + d;
-  }
-}
-
-function downloadBackup(isAuto) {
-  const now = Date.now();
-  const dateStr = new Date(now).toISOString().slice(0, 10);
-  const payload = { version: 26, exportedAt: new Date(now).toISOString(), options: customOptions, services: services };
-  const b = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(b);
-  a.download = (isAuto ? 'Backup_Auto_Guida_' : 'Backup_Guida_') + dateStr + '.json';
-  a.click();
-  localStorage.setItem('guidaLastBackupTs', String(now));
-  updateBackupStatusLabel();
-}
-
-function checkAutoBackup() {
-  const tenDaysMs = 10 * 24 * 60 * 60 * 1000;
-  const now = Date.now();
-  const lastTs = parseInt(localStorage.getItem('guidaLastBackupTs') || '0', 10);
-  if (!lastTs) {
-    localStorage.setItem('guidaLastBackupTs', String(now));
-    updateBackupStatusLabel();
-    return;
-  }
-  if ((now - lastTs) >= tenDaysMs && services.length > 0) {
-    downloadBackup(true);
-  } else {
-    updateBackupStatusLabel();
-  }
-}
-
-function restoreBackup(e) {
-  const f = e.target.files[0]; if(!f) return;
-  const r = new FileReader();
-  r.onload = function(ev) {
-    try {
-      const d = JSON.parse(ev.target.result);
-      if(d && Array.isArray(d.services)) {
-        services = d.services;
-        if(d.options) customOptions = d.options;
-        saveToCloud();
-        renderDropdowns();
-        renderServices();
-        alert('Backup ripristinato e sincronizzato sul cloud!');
-      } else {
-        alert('File di backup non valido.');
-      }
-    } catch(err) {
-      alert('Errore durante la lettura del file.');
-    }
-  };
-  r.readAsText(f);
-  e.target.value = '';
-}
-
-function exportCSV() {
-  const list = getFilteredServices();
-  if (list.length === 0) { alert('Nessun servizio da esportare.'); return; }
-  const headers = ['Data','Servizio','Ore','Motonave','Cliente','Lingua','Compenso','Fatturato','NumFattura','Note'];
-  const rows = list.map(s => [
-    s.data,
-    '"' + String(s.servizio).replace(/"/g, '""') + '"',
-    s.ore,
-    '"' + String(s.motonave).replace(/"/g, '""') + '"',
-    '"' + String(s.cliente).replace(/"/g, '""') + '"',
-    s.lingua,
-    String(s.compenso).replace('.', ','),
-    s.fatturato ? 'Si' : 'No',
-    '"' + String(s.numFattura || '').replace(/"/g, '""') + '"',
-    '"' + String(s.note || '').replace(/"/g, '""') + '"'
-  ].join(';'));
-  const csvContent = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'Servizi_Guida_' + new Date().toISOString().slice(0, 10) + '.csv';
-  a.click();
-}
-
-function togglePdfModalFattura() {
-  const chk = document.getElementById('pdfMarkFatturato').checked;
-  document.getElementById('pdfNumFatturaGroup').style.display = chk ? 'flex' : 'none';
-}
-
-function closePdfModal() {
-  document.getElementById('pdfModalOverlay').style.display = 'none';
-}
-
-function generatePDF() {
-  const selList = services.filter(s => selectedIds.has(s.id));
-  if (selList.length === 0) { alert('Seleziona almeno un servizio spuntando la casella PDF a sinistra.'); return; }
-  const tot = selList.reduce((acc, s) => acc + (parseFloat(s.compenso) || 0), 0);
-  document.getElementById('pdfModalSummary').textContent =
-    'Hai selezionato ' + selList.length + (selList.length === 1 ? ' servizio' : ' servizi') + ' (Totale: € ' + tot.toFixed(2) + ')';
-  const existingNum = selList.map(s => s.numFattura).find(n => n && String(n).trim() !== '') || '';
-  document.getElementById('pdfMarkFatturato').checked = false;
-  document.getElementById('pdfNumFatturaInput').value = existingNum;
-  togglePdfModalFattura();
-  document.getElementById('pdfModalOverlay').style.display = 'flex';
-}
-
-function confirmGeneratePDF() {
-  const selList = services.filter(s => selectedIds.has(s.id)).sort((a,b) => new Date(a.data) - new Date(b.data));
-  if (selList.length === 0) { closePdfModal(); return; }
-
-  const markFatturato = document.getElementById('pdfMarkFatturato').checked;
-  const numFattura = document.getElementById('pdfNumFatturaInput').value.trim();
-
-  if (markFatturato) {
-    selList.forEach(s => {
-      s.fatturato = true;
-      if (numFattura !== '') s.numFattura = numFattura;
-    });
-    saveToCloud();
-    updateFilterDropdowns();
-    renderServices();
-  }
-
-  closePdfModal();
-
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-
-  const fatturaSubtitle = (markFatturato && numFattura) ? ' - Fattura n. ' + numFattura : '';
-  doc.setFontSize(15);
-  doc.setTextColor(3, 105, 161);
-  doc.text('Riepilogo Servizi Guida Turistica' + fatturaSubtitle, 14, 18);
-
-  doc.setFontSize(9.5);
-  doc.setTextColor(100, 116, 139);
-  doc.text('Generato il ' + new Date().toLocaleDateString('it-IT'), 14, 24);
-
-  const tot = selList.reduce((acc, s) => acc + (parseFloat(s.compenso) || 0), 0);
-
-  const tableRows = selList.map(s => [
-    new Date(s.data).toLocaleDateString('it-IT'),
-    s.servizio,
-    String(s.ore),
-    s.motonave,
-    s.cliente,
-    s.lingua,
-    s.fatturato ? (s.numFattura ? 'Fatt. ' + s.numFattura : 'Fatturato') : 'Da fatturare',
-    '€ ' + (parseFloat(s.compenso) || 0).toFixed(2)
-  ]);
-
-  doc.autoTable({
-    startY: 29,
-    head: [['Data', 'Servizio', 'Ore', 'Motonave', 'Cliente', 'Lingua', 'Stato', 'Compenso']],
-    body: tableRows,
-    foot: [['', '', '', '', '', '', 'TOTALE', '€ ' + tot.toFixed(2)]],
-    theme: 'grid',
-    styles: { fontSize: 8.5, cellPadding: 2.5, textColor: [15, 23, 42] },
-    headStyles: { fillColor:, textColor:, fontStyle: 'bold' },
-    footStyles: { fillColor:, textColor:, fontStyle: 'bold' },
-    columnStyles: {
-      7: { halign: 'right', fontStyle: 'bold' }
-    }
-  });
-
-  const safeNum = (markFatturato && numFattura) ? '_Fatt_' + numFattura.replace(/[^a-zA-Z0-9_-]/g, '-') : '';
-  doc.save('Riepilogo_Servizi' + safeNum + '_' + new Date().toISOString().slice(0, 10) + '.pdf');
-}
-
-document.addEventListener('visibilitychange', function() {
-  if (document.visibilityState === 'visible' && authSession && authSession.access_token) {
-    loadFromCloud(true);
-  }
-});
-
-window.addEventListener('focus', function() {
-  if (authSession && authSession.access_token) {
-    loadFromCloud(true);
-  }
-});
-
-setInterval(function() {
-  if (document.visibilityState === 'visible' && authSession && authSession.access_token) {
-    loadFromCloud(true);
-  }
-}, 15000);
-
-renderServices();
-checkAutoBackup();
-if (authSession && authSession.access_token) {
-  showAppUI(true);
-  loadFromCloud();
-} else {
-  showAppUI(false);
-}
-</script>
-</body>
-</html>
