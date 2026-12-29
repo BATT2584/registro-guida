@@ -842,12 +842,6 @@ window.addEventListener('focus', function() {
   }
 });
 
-setInterval(function() {
-  if (document.visibilityState === 'visible' && authSession && authSession.access_token) {
-    loadFromCloud(true);
-  }
-}, 15000);
-
 renderServices();
 checkAutoBackup();
 if (authSession && authSession.access_token) {
