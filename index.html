@@ -556,8 +556,7 @@ function exportCSV() {
     '"' + String(s.numFattura || '').replace(/"/g, '""') + '"',
     '"' + String(s.note || '').replace(/"/g, '""') + '"'
   ].join(';'));
-  const csvContent = '﻿' + [headers.join(';'), ...rows].join('
-');
+  const csvContent = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -570,44 +569,43 @@ function generatePDF() {
   if (selList.length === 0) { alert('Seleziona almeno un servizio spuntando la casella PDF a sinistra.'); return; }
   const tot = selList.reduce((acc, s) => acc + (parseFloat(s.compenso) || 0), 0);
   const container = document.getElementById('pdfTemplateContainer');
-  container.innerHTML = `
-    <div style="padding:20px;font-family:sans-serif;color:#0f172a;">
-      <h2 style="color:#0369a1;margin-bottom:6px;">Riepilogo Servizi Guida Turistica</h2>
-      <p style="font-size:12px;color:#64748b;margin-bottom:16px;">Generato il ${new Date().toLocaleDateString('it-IT')}</p>
-      <table style="width:100%;border-collapse:collapse;font-size:11px;">
-        <thead>
-          <tr style="background:#e0f2fe;color:#0369a1;">
-            <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Data</th>
-            <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Servizio</th>
-            <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Ore</th>
-            <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Motonave</th>
-            <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Cliente</th>
-            <th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Lingua</th>
-            <th style="padding:8px;border:1px solid #cbd5e1;text-align:right;">Compenso</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${selList.map(s => `
-            <tr>
-              <td style="padding:6px 8px;border:1px solid #cbd5e1;">${new Date(s.data).toLocaleDateString('it-IT')}</td>
-              <td style="padding:6px 8px;border:1px solid #cbd5e1;">${s.servizio}</td>
-              <td style="padding:6px 8px;border:1px solid #cbd5e1;">${s.ore}</td>
-              <td style="padding:6px 8px;border:1px solid #cbd5e1;">${s.motonave}</td>
-              <td style="padding:6px 8px;border:1px solid #cbd5e1;">${s.cliente}</td>
-              <td style="padding:6px 8px;border:1px solid #cbd5e1;">${s.lingua}</td>
-              <td style="padding:6px 8px;border:1px solid #cbd5e1;text-align:right;">€ ${(parseFloat(s.compenso)||0).toFixed(2)}</td>
-            </tr>
-          `).join('')}
-        </tbody>
-        <tfoot>
-          <tr style="background:#f1f5f9;font-weight:bold;">
-            <td colspan="6" style="padding:8px;border:1px solid #cbd5e1;text-align:right;">TOTALE</td>
-            <td style="padding:8px;border:1px solid #cbd5e1;text-align:right;">€ ${tot.toFixed(2)}</td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
-  `;
+  let rowsHtml = '';
+  selList.forEach(s => {
+    rowsHtml += '<tr>' +
+      '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + new Date(s.data).toLocaleDateString('it-IT') + '</td>' +
+      '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + s.servizio + '</td>' +
+      '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + s.ore + '</td>' +
+      '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + s.motonave + '</td>' +
+      '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + s.cliente + '</td>' +
+      '<td style="padding:6px 8px;border:1px solid #cbd5e1;">' + s.lingua + '</td>' +
+      '<td style="padding:6px 8px;border:1px solid #cbd5e1;text-align:right;">€ ' + (parseFloat(s.compenso)||0).toFixed(2) + '</td>' +
+    '</tr>';
+  });
+  container.innerHTML =
+    '<div style="padding:20px;font-family:sans-serif;color:#0f172a;">' +
+      '<h2 style="color:#0369a1;margin-bottom:6px;">Riepilogo Servizi Guida Turistica</h2>' +
+      '<p style="font-size:12px;color:#64748b;margin-bottom:16px;">Generato il ' + new Date().toLocaleDateString('it-IT') + '</p>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:11px;">' +
+        '<thead>' +
+          '<tr style="background:#e0f2fe;color:#0369a1;">' +
+            '<th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Data</th>' +
+            '<th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Servizio</th>' +
+            '<th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Ore</th>' +
+            '<th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Motonave</th>' +
+            '<th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Cliente</th>' +
+            '<th style="padding:8px;border:1px solid #cbd5e1;text-align:left;">Lingua</th>' +
+            '<th style="padding:8px;border:1px solid #cbd5e1;text-align:right;">Compenso</th>' +
+          '</tr>' +
+        '</thead>' +
+        '<tbody>' + rowsHtml + '</tbody>' +
+        '<tfoot>' +
+          '<tr style="background:#f1f5f9;font-weight:bold;">' +
+            '<td colspan="6" style="padding:8px;border:1px solid #cbd5e1;text-align:right;">TOTALE</td>' +
+            '<td style="padding:8px;border:1px solid #cbd5e1;text-align:right;">€ ' + tot.toFixed(2) + '</td>' +
+          '</tr>' +
+        '</tfoot>' +
+      '</table>' +
+    '</div>';
   html2pdf().from(container).set({
     margin: 10,
     filename: 'Riepilogo_Servizi_' + new Date().toISOString().slice(0, 10) + '.pdf',
