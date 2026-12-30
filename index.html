@@ -791,8 +791,12 @@ function confirmGeneratePDF() {
     });
     saveToCloud();
     updateFilterDropdowns();
-    renderServices();
   }
+
+  selectedIds.clear();
+  const selAllEl = document.getElementById('selectAllCheckbox');
+  if (selAllEl) selAllEl.checked = false;
+  renderServices();
 
   const totCompensi = selList.reduce((acc, s) => acc + (parseFloat(s.compenso) || 0), 0);
   const totGenerale = totCompensi + speseImporto;
@@ -823,11 +827,11 @@ function confirmGeneratePDF() {
 
   const table = doc.createElement('table');
   const thead = doc.createElement('thead');
-  const headTr = document.createElement('tr');
-  ['Data', 'Servizio', 'Ore', 'Motonave', 'Cliente', 'Lingua', 'Stato', 'Note', 'Compenso'].forEach((label, idx) => {
+  const headTr = doc.createElement('tr');
+  ['Data', 'Servizio', 'Ore', 'Motonave', 'Cliente', 'Lingua', 'Stato', 'Compenso', 'Note'].forEach((label, idx) => {
     const th = doc.createElement('th');
     th.textContent = label;
-    if (idx === 8) th.style.textAlign = 'right';
+    if (idx === 7) th.style.textAlign = 'right';
     headTr.appendChild(th);
   });
   thead.appendChild(headTr);
@@ -845,13 +849,13 @@ function confirmGeneratePDF() {
       s.cliente,
       s.lingua,
       statoFatt,
-      s.note || '-',
-      '€ ' + (parseFloat(s.compenso) || 0).toFixed(2)
+      '€ ' + (parseFloat(s.compenso) || 0).toFixed(2),
+      s.note || '-'
     ];
     cells.forEach((val, idx) => {
       const td = doc.createElement('td');
       td.textContent = val;
-      if (idx === 8) {
+      if (idx === 7) {
         td.style.textAlign = 'right';
         td.style.fontWeight = 'bold';
       }
@@ -864,17 +868,20 @@ function confirmGeneratePDF() {
   const tfoot = doc.createElement('tfoot');
 
   const addFooterRow = (label, amount, isGrand) => {
-    const tr = doc.createElement('tr');
+    const tr = document.createElement('tr');
     if (isGrand) tr.className = 'grand-total';
     const tdL = doc.createElement('td');
-    tdL.colSpan = 8;
+    tdL.colSpan = 7;
     tdL.style.textAlign = 'right';
     tdL.textContent = label;
     const tdV = doc.createElement('td');
     tdV.style.textAlign = 'right';
     tdV.textContent = '€ ' + amount.toFixed(2);
+    const tdEmpty = doc.createElement('td');
+    tdEmpty.textContent = '';
     tr.appendChild(tdL);
     tr.appendChild(tdV);
+    tr.appendChild(tdEmpty);
     tfoot.appendChild(tr);
   };
 
