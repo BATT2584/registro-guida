@@ -778,6 +778,12 @@ function confirmGeneratePDF() {
   const markFatturato = document.getElementById('pdfMarkFatturato').checked;
   const numFattura = document.getElementById('pdfNumFatturaInput').value.trim();
 
+  closePdfModal();
+
+  const speseRaw = prompt('Inserisci eventuale totale spese in € (lascia vuoto o 0 se non ci sono spese):', '');
+  if (speseRaw === null) return;
+  const speseImporto = parseFloat(speseRaw.replace(',', '.')) || 0;
+
   if (markFatturato) {
     selList.forEach(s => {
       s.fatturato = true;
@@ -788,9 +794,8 @@ function confirmGeneratePDF() {
     renderServices();
   }
 
-  closePdfModal();
-
-  const tot = selList.reduce((acc, s) => acc + (parseFloat(s.compenso) || 0), 0);
+  const totCompensi = selList.reduce((acc, s) => acc + (parseFloat(s.compenso) || 0), 0);
+  const totGenerale = totCompensi + speseImporto;
   const fatturaSubtitle = (markFatturato && numFattura) ? ' — Fattura n. ' + numFattura : '';
 
   const w = window.open('', '_blank');
@@ -805,7 +810,7 @@ function confirmGeneratePDF() {
   doc.close();
 
   const style = doc.createElement('style');
-  style.textContent = 'body{font-family:sans-serif;padding:20px;color:#0f172a} h2{color:#0369a1;margin:0 0 4px} p{font-size:12px;color:#64748b;margin:0 0 16px} table{width:100%;border-collapse:collapse;font-size:11px} th{background:#e0f2fe;color:#0369a1;padding:7px;border:1px solid #cbd5e1;text-align:left} td{padding:6px 7px;border:1px solid #cbd5e1} tfoot td{background:#f1f5f9;font-weight:bold}';
+  style.textContent = 'body{font-family:sans-serif;padding:20px;color:#0f172a} h2{color:#0369a1;margin:0 0 4px} p{font-size:12px;color:#64748b;margin:0 0 16px} table{width:100%;border-collapse:collapse;font-size:10.5px} th{background:#e0f2fe;color:#0369a1;padding:6px;border:1px solid #cbd5e1;text-align:left} td{padding:5px 6px;border:1px solid #cbd5e1} tfoot td{background:#f1f5f9;font-weight:bold} tfoot tr.grand-total td{background:#e0f2fe;color:#0369a1;font-size:11.5px}';
   doc.head.appendChild(style);
 
   const h2 = doc.createElement('h2');
@@ -818,11 +823,11 @@ function confirmGeneratePDF() {
 
   const table = doc.createElement('table');
   const thead = doc.createElement('thead');
-  const headTr = doc.createElement('tr');
-  ['Data', 'Servizio', 'Ore', 'Motonave', 'Cliente', 'Lingua', 'Stato', 'Compenso'].forEach((label, idx) => {
+  const headTr = document.createElement('tr');
+  ['Data', 'Servizio', 'Ore', 'Motonave', 'Cliente', 'Lingua', 'Stato', 'Note', 'Compenso'].forEach((label, idx) => {
     const th = doc.createElement('th');
     th.textContent = label;
-    if (idx === 7) th.style.textAlign = 'right';
+    if (idx === 8) th.style.textAlign = 'right';
     headTr.appendChild(th);
   });
   thead.appendChild(headTr);
@@ -840,12 +845,13 @@ function confirmGeneratePDF() {
       s.cliente,
       s.lingua,
       statoFatt,
+      s.note || '-',
       '€ ' + (parseFloat(s.compenso) || 0).toFixed(2)
     ];
     cells.forEach((val, idx) => {
-      const td = document.createElement('td');
+      const td = doc.createElement('td');
       td.textContent = val;
-      if (idx === 7) {
+      if (idx === 8) {
         td.style.textAlign = 'right';
         td.style.fontWeight = 'bold';
       }
@@ -856,20 +862,31 @@ function confirmGeneratePDF() {
   table.appendChild(tbody);
 
   const tfoot = doc.createElement('tfoot');
-  const footTr = document.createElement('tr');
-  const tdLabel = doc.createElement('td');
-  tdLabel.colSpan = 7;
-  tdLabel.style.textAlign = 'right';
-  tdLabel.textContent = 'TOTALE';
-  const tdTot = doc.createElement('td');
-  tdTot.style.textAlign = 'right';
-  tdTot.textContent = '€ ' + tot.toFixed(2);
-  footTr.appendChild(tdLabel);
-  footTr.appendChild(tdTot);
-  tfoot.appendChild(footTr);
-  table.appendChild(tfoot);
 
-    doc.body.appendChild(table);
+  const addFooterRow = (label, amount, isGrand) => {
+    const tr = doc.createElement('tr');
+    if (isGrand) tr.className = 'grand-total';
+    const tdL = doc.createElement('td');
+    tdL.colSpan = 8;
+    tdL.style.textAlign = 'right';
+    tdL.textContent = label;
+    const tdV = doc.createElement('td');
+    tdV.style.textAlign = 'right';
+    tdV.textContent = '€ ' + amount.toFixed(2);
+    tr.appendChild(tdL);
+    tr.appendChild(tdV);
+    tfoot.appendChild(tr);
+  };
+
+  addFooterRow('TOTALE COMPENSI', totCompensi, speseImporto <= 0);
+
+  if (speseImporto > 0) {
+    addFooterRow('TOTALE SPESE', speseImporto, false);
+    addFooterRow('TOTALE COMPLESSIVO', totGenerale, true);
+  }
+
+  table.appendChild(tfoot);
+  doc.body.appendChild(table);
   setTimeout(function() { w.focus(); w.print(); }, 250);
 }
 
