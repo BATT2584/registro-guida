@@ -545,7 +545,7 @@ function getFilteredServices() {
   const n = document.getElementById('filterMotonave').value;
   const f = document.getElementById('filterFatturato').value;
   const nf = document.getElementById('filterNumFattura').value;
-  return services.filter(s => (!m || s.data.startsWith(m)) && (!c || s.cliente === c) && (!n || s.motonave === n) && (!f || (f==='si'?s.fatturato:!s.fatturato)) && (!nf || (s.fatturato && String(s.numFattura).trim() === nf))).sort((a,b)=>new Date(b.data)-new Date(a.data));
+  return services.filter(s => (!m || s.data.startsWith(m)) && (!c || s.cliente === c) && (!n || s.motonave === n) && (!f || (f==='si'?s.fatturato:!s.fatturato)) && (!nf || (s.fatturato && String(s.numFattura).trim() === nf))).sort((a,b)=>new Date(a.data)-new Date(b.data));
 }
 
 function toggleSelection(id, chk) { chk ? selectedIds.add(id) : selectedIds.delete(id); renderServices(); }
