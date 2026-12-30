@@ -88,6 +88,27 @@ tr.row-editing{outline:2px solid #f59e0b;background:#fef3c7!important}
   #printArea td{padding:5px 6px;border:1px solid #cbd5e1}
   #printArea tfoot td{background:#f1f5f9!important;font-weight:bold;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+#printArea{display:none}
+@media print{
+  @page{margin:14mm}
+  body{background:#fff;padding:0}
+  #appMainContainer,#loginOverlay,#pdfModalOverlay{display:none!important}
+  #printArea{display:block!important;padding:10px 18px;color:#000;font-family:Calibri,Arial,sans-serif;font-size:11pt}
+  #printArea .header-box{width:310px;text-align:center;line-height:1.35;margin-bottom:26px;font-size:10.5pt}
+  #printArea .header-box strong{font-size:11pt;display:block}
+  #printArea .doc-title{text-align:center;font-weight:bold;font-size:11pt;margin:18px 0 22px;letter-spacing:0.3px}
+  #printArea table{width:100%;border-collapse:collapse;font-size:10pt}
+  #printArea thead th{background:#d9f2f7!important;border:1px solid #000;padding:5px 6px;text-align:center;font-weight:bold;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printArea tbody td{border-top:1px solid #000;border-bottom:1px solid #000;border-left:none;border-right:none;padding:5px 6px}
+  #printArea tbody td.c-center{text-align:center}
+  #printArea tbody td.c-right{text-align:right;white-space:nowrap}
+  #printArea tfoot td{border:none;padding:4px 6px;font-size:10.5pt}
+  #printArea tfoot tr.first-foot td{padding-top:10px}
+  #printArea tfoot td.lbl{text-align:right;padding-right:14px}
+  #printArea tfoot td.val{text-align:right;white-space:nowrap}
+  #printArea tfoot tr.grand-tot td{font-weight:bold}
+  #printArea tfoot tr.grand-tot td.lbl,#printArea tfoot tr.grand-tot td.val{border-top:1px solid #000;border-bottom:2px solid #000;padding-top:5px;padding-bottom:5px}
+}
 </style>
 </head>
 <body>
@@ -122,6 +143,10 @@ tr.row-editing{outline:2px solid #f59e0b;background:#fef3c7!important}
     <div class="form-group" id="pdfNumFatturaGroup" style="display:none">
       <label for="pdfNumFatturaInput">Numero Fattura (opzionale)</label>
       <input type="text" id="pdfNumFatturaInput" placeholder="Es. 12/2026">
+    </div>
+        <div class="form-group">
+      <label for="pdfSpeseInput">Eventuale Totale Spese (€)</label>
+      <input type="number" id="pdfSpeseInput" step="0.01" min="0" placeholder="0.00">
     </div>
     <div class="modal-actions">
       <button type="button" class="btn-reset" onclick="closePdfModal()">Annulla</button>
@@ -197,7 +222,7 @@ tr.row-editing{outline:2px solid #f59e0b;background:#fef3c7!important}
 </table>
 </div>
 </div>
-<div style="display:none"><div id="pdfTemplateContainer"></div></div>
+<div id="printArea"></div>
 
 <script>
 const SUPABASE_URL = 'https://ctoowiqmletmoklnquuu.supabase.co';
@@ -767,6 +792,7 @@ function generatePDF() {
   const existingNum = selList.map(s => s.numFattura).find(n => n && String(n).trim() !== '') || '';
   document.getElementById('pdfMarkFatturato').checked = false;
   document.getElementById('pdfNumFatturaInput').value = existingNum;
+  document.getElementById('pdfSpeseInput').value = '';
   togglePdfModalFattura();
   document.getElementById('pdfModalOverlay').style.display = 'flex';
 }
@@ -777,12 +803,7 @@ function confirmGeneratePDF() {
 
   const markFatturato = document.getElementById('pdfMarkFatturato').checked;
   const numFattura = document.getElementById('pdfNumFatturaInput').value.trim();
-
-  closePdfModal();
-
-  const speseRaw = prompt('Inserisci eventuale totale spese in € (lascia vuoto o 0 se non ci sono spese):', '');
-  if (speseRaw === null) return;
-  const speseImporto = parseFloat(speseRaw.replace(',', '.')) || 0;
+  const speseImporto = parseFloat(String(document.getElementById('pdfSpeseInput').value).replace(',', '.')) || 0;
 
   if (markFatturato) {
     selList.forEach(s => {
@@ -797,72 +818,44 @@ function confirmGeneratePDF() {
   const selAllEl = document.getElementById('selectAllCheckbox');
   if (selAllEl) selAllEl.checked = false;
   renderServices();
+  closePdfModal();
 
   const formatEuro = (val) => '€ ' + val.toFixed(2).replace('.', ',');
   const totCompensi = selList.reduce((acc, s) => acc + (parseFloat(s.compenso) || 0), 0);
   const totGenerale = totCompensi + speseImporto;
   const displayFattNum = (markFatturato && numFattura) ? numFattura : '......';
 
-  const w = window.open('', '_blank');
-  if (!w) {
-    alert('Consenti i popup nel browser per aprire il PDF.');
-    return;
-  }
+  const printEl = document.getElementById('printArea');
+  printEl.innerHTML = '';
 
-  const doc = w.document;
-  doc.open();
-  doc.write('<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><title>Allegato Fattura</title></head><body></body></html>');
-  doc.close();
-
-  const style = doc.createElement('style');
-  style.textContent = [
-    '@page{margin:14mm}',
-    'body{font-family:Calibri,Arial,sans-serif;padding:10px 18px;color:#000;font-size:11pt}',
-    '.header-box{width:310px;text-align:center;line-height:1.35;margin-bottom:26px;font-size:10.5pt}',
-    '.header-box strong{font-size:11pt;display:block}',
-    '.doc-title{text-align:center;font-weight:bold;font-size:11pt;margin:18px 0 22px;letter-spacing:0.3px}',
-    'table{width:100%;border-collapse:collapse;font-size:10pt}',
-    'thead th{background:#d9f2f7;border:1px solid #000;padding:5px 6px;text-align:center;font-weight:bold;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
-    'tbody td{border-top:1px solid #000;border-bottom:1px solid #000;border-left:none;border-right:none;padding:5px 6px}',
-    'tbody td.c-center{text-align:center}',
-    'tbody td.c-right{text-align:right;white-space:nowrap}',
-    'tfoot td{border:none;padding:4px 6px;font-size:10.5pt}',
-    'tfoot tr.first-foot td{padding-top:10px}',
-    'tfoot td.lbl{text-align:right;padding-right:14px}',
-    'tfoot td.val{text-align:right;white-space:nowrap}',
-    'tfoot tr.grand-tot td{font-weight:bold}',
-    'tfoot tr.grand-tot td.lbl,tfoot tr.grand-tot td.val{border-top:1px solid #000;border-bottom:2px solid #000;padding-top:5px;padding-bottom:5px}'
-  ].join(' ');
-  doc.head.appendChild(style);
-
-  const headerBox = doc.createElement('div');
+  const headerBox = document.createElement('div');
   headerBox.className = 'header-box';
   ['BATTAGLIA FORTUNATA', 'Via Nazionale n. 239 Torregrotta (ME)', 'C.F. BTTFTN79M49F158H', 'P.IVA 03068750839'].forEach((line, i) => {
-    const el = doc.createElement(i === 0 ? 'strong' : 'div');
+    const el = document.createElement(i === 0 ? 'strong' : 'div');
     el.textContent = line;
     headerBox.appendChild(el);
   });
-  doc.body.appendChild(headerBox);
+  printEl.appendChild(headerBox);
 
-  const titleDiv = doc.createElement('div');
+  const titleDiv = document.createElement('div');
   titleDiv.className = 'doc-title';
   titleDiv.textContent = 'ALLEGATO ALLA FATTURA N. ' + displayFattNum;
-  doc.body.appendChild(titleDiv);
+  printEl.appendChild(titleDiv);
 
-  const table = doc.createElement('table');
-  const thead = doc.createElement('thead');
-  const headTr = doc.createElement('tr');
+  const table = document.createElement('table');
+  const thead = document.createElement('thead');
+  const headTr = document.createElement('tr');
   ['DATA', 'SERVIZIO', 'ORE', 'MOTONAVE', 'LINGUA', 'COMPENSO', 'NOTE'].forEach(label => {
-    const th = doc.createElement('th');
+    const th = document.createElement('th');
     th.textContent = label;
     headTr.appendChild(th);
   });
   thead.appendChild(headTr);
   table.appendChild(thead);
 
-  const tbody = doc.createElement('tbody');
+  const tbody = document.createElement('tbody');
   selList.forEach(s => {
-    const tr = doc.createElement('tr');
+    const tr = document.createElement('tr');
     const cells = [
       { text: new Date(s.data).toLocaleDateString('it-IT'), cls: 'c-center' },
       { text: s.servizio, cls: '' },
@@ -873,7 +866,7 @@ function confirmGeneratePDF() {
       { text: s.note || '', cls: '' }
     ];
     cells.forEach(c => {
-      const td = doc.createElement('td');
+      const td = document.createElement('td');
       td.textContent = c.text;
       if (c.cls) td.className = c.cls;
       tr.appendChild(td);
@@ -882,18 +875,18 @@ function confirmGeneratePDF() {
   });
   table.appendChild(tbody);
 
-  const tfoot = doc.createElement('tfoot');
+  const tfoot = document.createElement('tfoot');
   const addFootRow = (label, amount, extraClass) => {
-    const tr = doc.createElement('tr');
+    const tr = document.createElement('tr');
     if (extraClass) tr.className = extraClass;
-    const tdL = doc.createElement('td');
+    const tdL = document.createElement('td');
     tdL.colSpan = 5;
     tdL.className = 'lbl';
     tdL.textContent = label;
-    const tdV = doc.createElement('td');
+    const tdV = document.createElement('td');
     tdV.className = 'val';
     tdV.textContent = formatEuro(amount);
-    const tdNote = doc.createElement('td');
+    const tdNote = document.createElement('td');
     tdNote.textContent = '';
     tr.appendChild(tdL);
     tr.appendChild(tdV);
@@ -906,8 +899,9 @@ function confirmGeneratePDF() {
   addFootRow('TOTALE', totGenerale, 'grand-tot');
 
   table.appendChild(tfoot);
-  doc.body.appendChild(table);
-  setTimeout(function() { w.focus(); w.print(); }, 250);
+  printEl.appendChild(table);
+
+  setTimeout(function() { window.print(); }, 150);
 }
 
 document.addEventListener('visibilitychange', function() {
